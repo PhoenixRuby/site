@@ -22,12 +22,8 @@
 #bmNoteField{display:flex;flex-direction:column;gap:16px}#bmEditModalBg textarea{min-height:300px;resize:vertical;line-height:1.6;font-family:'IBM Plex Mono',monospace}
 @media(max-width:650px){#bmEditModalBg .bm-edit-modal{width:96vw;height:94vh}.bm-wizard-cols{grid-template-columns:1fr;height:auto}#bmEditModalBg .bm-theme-checklist{max-height:180px}#bmEditModalBg .bm-paste-area{min-height:130px}}
 
-/* Unified unobtrusive scrollbars for both wizard steps and theme list. */
-#bmEditModalBg .bm-wizard-body,#bmEditModalBg .bm-theme-checklist{scrollbar-width:thin;scrollbar-color:var(--border) transparent}
-#bmEditModalBg .bm-wizard-body::-webkit-scrollbar,#bmEditModalBg .bm-theme-checklist::-webkit-scrollbar{width:6px;height:6px}
-#bmEditModalBg .bm-wizard-body::-webkit-scrollbar-track,#bmEditModalBg .bm-theme-checklist::-webkit-scrollbar-track{background:transparent}
-#bmEditModalBg .bm-wizard-body::-webkit-scrollbar-thumb,#bmEditModalBg .bm-theme-checklist::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px}
-#bmEditModalBg .bm-wizard-body::-webkit-scrollbar-thumb:hover,#bmEditModalBg .bm-theme-checklist::-webkit-scrollbar-thumb:hover{background:var(--muted)}
+#bmEditModalBg .nice-scroll-container{position:relative;scrollbar-width:none}
+#bmEditModalBg .nice-scroll-container::-webkit-scrollbar{display:none}
 #bmEditModalBg .bm-wizard-panel{min-height:0}
 #bmEditModalBg .bm-theme-checklist{flex:0 1 auto;min-height:160px;max-height:min(360px,46vh)}
 #bmEditModalBg .bm-wizard-cols{height:auto;min-height:0;align-items:start}
@@ -41,17 +37,17 @@
 }
 #bmEditModalBg .bm-wizard-progress-fill {
   display:block; width:50%; height:100%; border-radius:999px;
-  background:var(--accent); transition:width .22s ease;
+  background:#d99528; transition:width .22s ease;
 }
 #bmEditModalBg.bm-step-two .bm-wizard-progress-fill { width:100%; }
-#bmEditModalBg .bm-wizard-cols { grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; align-items:stretch; }
+#bmEditModalBg .bm-wizard-cols { flex:none; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; align-items:stretch; }
 #bmEditModalBg .bm-wizard-cols .bm-wizard-panel { min-width:0; }
 #bmEditModalBg .bm-theme-checklist { flex:none; height:360px; min-height:0; max-height:none; box-sizing:border-box; }
 #bmEditModalBg .bm-paste-area { flex:none; height:360px; min-height:0; box-sizing:border-box; }
 #bmEditModalBg .bm-paste-area img { max-height:100%; }
 @media(max-width:650px) {
   #bmEditModalBg .bm-wizard-progress { margin:10px 16px 12px; }
-  #bmEditModalBg .bm-wizard-cols { grid-template-columns:1fr; gap:22px; }
+  #bmEditModalBg .bm-wizard-cols { grid-template-columns:1fr; grid-auto-rows:max-content; gap:22px; }
   #bmEditModalBg .bm-theme-checklist { height:190px; max-height:none; }
   #bmEditModalBg .bm-paste-area { height:190px; }
 }

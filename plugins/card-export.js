@@ -165,11 +165,12 @@ registerPlugin('card-export', {
       if (selected.length === 0 && !document.getElementById('exportChatChk').checked && !document.getElementById('exportGuideChk').checked) { showToast('請至少選擇一個站台、Chat 設定或 Guide 手冊'); return; }
 
       const exportData = JSON.parse(JSON.stringify(selected));
-      exportData.forEach(card => { delete card.iconBase64; });
+      exportData.forEach(card => { delete card.iconBase64; delete card._cardShareId; });
 
       const modules = new Set();
       exportData.forEach(card => {
         card.itemlist.forEach(g => {
+          g.item.forEach(item => { delete item._cardShareItemId; });
           g.item.forEach(it => { if (it.guide || it.modal === 'wsl' || it.modal === 'cicd') modules.add('guide'); else if (it.modal) modules.add(it.modal); });
         });
       });

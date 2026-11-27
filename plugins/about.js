@@ -4,18 +4,17 @@
   const source = document.currentScript?.src || new URL('plugins/about.js', document.baseURI);
 
   function splitAboutMarkdown(text) {
-    const documents = text.split(/^---[ \t]*\r?\n(?:[ \t]*\r?\n)*(?=# (?:CLAUDE\.md|ARCHITECTURE\.md)\b)/m);
-    if (documents.length !== 3 ||
-        !documents[1].startsWith('# CLAUDE.md') ||
-        !documents[2].startsWith('# ARCHITECTURE.md')) {
-      throw new Error('about: about.md 缺少 Claude 指引或架構藍圖的文件標題');
+    const documents = text.split(/^---[ \t]*\r?\n(?:[ \t]*\r?\n)*# (Codex 指引|架構藍圖)[ \t]*\r?\n/m);
+    if (documents.length !== 5 || documents[1] !== 'Codex 指引' || documents[3] !== '架構藍圖') {
+      throw new Error('about: about.md 缺少 Codex 指引或架構藍圖的文件標題');
     }
-    const titles = ['關於', 'Claude 指引', '架構藍圖'];
+    const titles = ['關於', documents[1], documents[3]];
     return {
-      sections: documents.map((text, index) => ({
-        title: titles[index],
-        heading: index ? titles[index] : '',
-        text: text.trim()
+      sections: titles.map((title, index) => ({
+        title,
+        heading: index ? title : '',
+        tocSubheadings: index === 2,
+        text: documents[index * 2].trim()
       }))
     };
   }
@@ -49,6 +48,7 @@
         dataUrl: new URL('../md/generated/about-data.js', source),
         dataKey: 'aboutMarkdown',
         headingClass: 'global-about-section-title',
+        niceScroll: true,
         parse: splitAboutMarkdown
       }));
     }

@@ -378,9 +378,8 @@ registerPlugin('bookmark', {
           });
           renderBookmarkContent();
         });
-        btn.addEventListener('contextmenu', function (e) {
-          e.preventDefault();
-          showThemeCtxMenu(e.clientX, e.clientY, theme.id);
+        bindContextMenu(btn, (x, y) => {
+          showThemeCtxMenu(x, y, theme.id);
         });
         tabContainer.appendChild(btn);
       });
@@ -572,16 +571,22 @@ registerPlugin('bookmark', {
 
         var thumbDiv = document.createElement('div');
         thumbDiv.className = 'bm-card-thumb';
+        const fallback = fav.content ? resolveIcon('book') : '🌐';
+        const showFallback = () => {
+          thumbDiv.innerHTML = '<div class="bm-no-thumb" aria-hidden="true">' + fallback + '</div>';
+        };
         if (fav.thumbnail) {
           var img = document.createElement('img');
           img.src = fav.thumbnail;
           img.alt = fav.title;
-          img.onerror = function () {
-            thumbDiv.innerHTML = '<div class="bm-no-thumb">🌐</div>';
-          };
-          thumbDiv.appendChild(img);
+          img.onerror = showFallback;
+          const watermark = document.createElement('span');
+          watermark.className = 'bm-thumb-watermark';
+          watermark.setAttribute('aria-hidden', 'true');
+          watermark.innerHTML = fallback;
+          thumbDiv.append(img, watermark);
         } else {
-          thumbDiv.innerHTML = '<div class="bm-no-thumb">🌐</div>';
+          showFallback();
         }
 
         var body = document.createElement('div');
@@ -620,9 +625,8 @@ registerPlugin('bookmark', {
           }
         });
 
-        card.addEventListener('contextmenu', function (e) {
-          e.preventDefault();
-          showBookmarkCtxMenu(e.clientX, e.clientY, fav.id);
+        bindContextMenu(card, (x, y) => {
+          showBookmarkCtxMenu(x, y, fav.id);
         });
 
         card.addEventListener('dragstart', function (e) {

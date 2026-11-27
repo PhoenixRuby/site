@@ -297,7 +297,7 @@ registerPlugin('qr', {
 
         card.appendChild(thumb); card.appendChild(body);
         card.addEventListener('click', function() { openEditor(i); });
-        card.addEventListener('contextmenu', function(e) { e.preventDefault(); showCtxMenu(e.clientX, e.clientY, i); });
+        bindContextMenu(card, (x, y) => showCtxMenu(x, y, i));
 
         card.addEventListener('dragstart', function(e) { dragSrcIdx = i; card.style.opacity = '0.4'; e.dataTransfer.effectAllowed = 'move'; });
         card.addEventListener('dragend', function() { card.style.opacity = ''; galleryEl.querySelectorAll('.qr-gallery-item').forEach(function(c) { c.classList.remove('qr-drag-over'); }); });
@@ -344,7 +344,7 @@ registerPlugin('qr', {
 		
 		// 💡 這裡如果原本 openEditor 是定義在物件外的普通函式，可以直接呼叫
 		card.addEventListener('click', function() { openEditor(i); });
-		card.addEventListener('contextmenu', function(e) { e.preventDefault(); showCtxMenu(e.clientX, e.clientY, i); });
+		bindContextMenu(card, (x, y) => showCtxMenu(x, y, i));
 
 		card.addEventListener('dragstart', function(e) { dragSrcIdx = i; card.style.opacity = '0.4'; e.dataTransfer.effectAllowed = 'move'; });
 		card.addEventListener('dragend', function() { card.style.opacity = ''; galleryEl.querySelectorAll('.qr-gallery-item').forEach(function(c) { c.classList.remove('qr-drag-over'); }); });

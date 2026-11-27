@@ -20,6 +20,24 @@ registerPlugin('bookmark-guest', {
     const archive = panel.querySelector('[data-archive]');
     const upload = panel.querySelector('[data-upload]');
     const diff = GuestDiffPanel.create({ ...shell, mode: 'bookmark', compareClass: 'bm-guest-compare',
+      onBatchModeChange() {
+        if (diff.batchMode) {
+          closeMenu();
+          viewed = null;
+        }
+        render();
+      },
+      onBatchPin(fingerprints, pinned) {
+        if (busy) return;
+        for (const fingerprint of fingerprints) {
+          if (pinned) selected.add(fingerprint);
+          else {
+            selected.delete(fingerprint);
+            removing.delete(fingerprint);
+          }
+        }
+        render();
+      },
       sideScrollTargets: () => [reader], beforeClose: closeMenu, onModeExit: closeMenu,
       onEscape: () => { if (!menu) return false; closeMenu(); return true; } });
     const parse = raw => {
@@ -192,10 +210,12 @@ registerPlugin('bookmark-guest', {
       grid.replaceChildren();
       const visible = entries.filter(entry => filter === 'all' || selected.has(entry.fingerprint) === (filter === 'selected'));
       if (!visible.some(entry => entry.fingerprint === viewed)) viewed = null;
+      const tiles = [];
       for (const entry of visible) {
         const tile = document.createElement('article'); tile.className = 'bm-card bm-guest-tile';
         tile.tabIndex = 0;
         tile.dataset.fingerprint = entry.fingerprint;
+        tile.classList.toggle('is-selected', selected.has(entry.fingerprint));
         tile.setAttribute('aria-label', entry.card.title || '未命名書籤');
         tile.setAttribute('aria-haspopup', 'menu');
         const preview = button(entry.card.title || '未命名書籤', () => toggleReader(entry));
@@ -204,10 +224,16 @@ registerPlugin('bookmark-guest', {
           const image = document.createElement('img'); image.src = entry.card.thumbnail; image.alt = '';
           image.onerror = () => image.remove(); preview.prepend(image);
         }
-        const summary = document.createElement('p'); summary.textContent = entry.card.content ? '📝 筆記' : entry.card.url || '';
+        const summary = document.createElement('p');
+        const url = entry.card.url || '';
+        summary.textContent = entry.card.content ? '📝 筆記' : url;
+        if (!entry.card.content && url) {
+          summary.className = 'bm-guest-url';
+          summary.title = url;
+        }
         tile.append(preview, summary);
-        tile.oncontextmenu = event => {
-          event.preventDefault(); closeMenu();
+        bindContextMenu(tile, (x, y) => {
+          closeMenu();
           menu = document.createElement('div'); menu.className = 'bm-ctx-menu'; menu.setAttribute('role', 'menu');
           const actions = [
             ['檢視內容', () => openGuestDialog(entry)],
@@ -216,18 +242,17 @@ registerPlugin('bookmark-guest', {
               else selected.add(entry.fingerprint);
               render();
             }],
-            ...(selected.size ? [['歸檔至本機（' + selected.size + '）', () => archive.click()]] : []),
+            ...(selected.size ? [['歸檔為帳號副本（' + selected.size + '）', () => archive.click()]] : []),
             ['刪除訪客原檔', () => deleteOriginal(entry)]
           ];
           for (const [label, action] of actions) {
             const item = button(label, () => { closeMenu(); action(); }); item.setAttribute('role', 'menuitem'); menu.append(item);
           }
-          const bounds = tile.getBoundingClientRect();
           document.body.append(menu);
-          menu.style.left = Math.max(0, Math.min(event.clientX || bounds.left, innerWidth - menu.offsetWidth - 8)) + 'px';
-          menu.style.top = Math.max(0, Math.min(event.clientY || bounds.top, innerHeight - menu.offsetHeight - 8)) + 'px';
+          menu.style.left = Math.max(0, Math.min(x, innerWidth - menu.offsetWidth - 8)) + 'px';
+          menu.style.top = Math.max(0, Math.min(y, innerHeight - menu.offsetHeight - 8)) + 'px';
           menu.querySelector('button')?.focus();
-        };
+        });
         tile.onkeydown = event => {
           if ((event.key === 'Enter' || event.key === ' ') && event.target === tile) { event.preventDefault(); preview.click(); }
         };
@@ -235,12 +260,14 @@ registerPlugin('bookmark-guest', {
           if (!event.target.closest('button, input, label, a, .nice-scrollbar')) toggleReader(entry);
         };
         grid.append(tile);
+        tiles.push({ tile, fingerprint: entry.fingerprint });
       }
+      diff.updateBatch(tiles, entries.map(entry => entry.fingerprint), selected, busy);
       panel.querySelector('[data-empty]').hidden = visible.length > 0;
       diff.updateFilters(entries.length, selected.size, filter);
       archive.hidden = upload.hidden = selected.size === 0;
       archive.disabled = upload.disabled = busy;
-      archive.textContent = '歸檔至本機（' + selected.size + '）';
+      archive.textContent = '歸檔為帳號副本（' + selected.size + '）';
       upload.textContent = '上傳至雲端（' + selected.size + '）';
       for (const [dialog, entry] of dialogs) dialog.querySelector('[data-guest-dialog-controls]').replaceChildren(controls(entry));
       renderReader(); layout();
@@ -276,25 +303,31 @@ registerPlugin('bookmark-guest', {
         catch (error) { showToast('刪除未完成：' + error.message); }
       });
     }
+    async function adoptBookmarks(fingerprints) {
+      const changed = await AccountStorage.updateEntries(async () => {
+        const current = await list();
+        const chosen = current.filter(entry => fingerprints.has(entry.fingerprint));
+        if (chosen.length !== fingerprints.size) throw new Error('未歸檔清單已變更，請重新確認。');
+        const plan = data.guestPlan(parse(AccountStorage.getItem('bookmarkData')), chosen);
+        const next = plan.build(chosen.map(() => 'add'));
+        if (!next) return null;
+        return [['bookmarkData', JSON.stringify(next)], [receiptKey, JSON.stringify([...new Set([...receipts(), ...fingerprints])])]];
+      }, { deferDriveSync: true });
+      if (!changed) throw new Error('未歸檔清單已變更，請重新確認。');
+    }
+    function reloadBookmarks() {
+      window.bmLoadData();
+      if (window.viewMode === 'bookmark') window.renderBookmarks();
+    }
     async function commit(fingerprints, originals) {
       if (busy || window.viewMode !== 'bookmark') return;
       busy = true; render();
       try {
-        const changed = await AccountStorage.updateEntries(async () => {
-          const current = await list();
-          const chosen = current.filter(entry => fingerprints.has(entry.fingerprint));
-          if (chosen.length !== fingerprints.size) throw new Error('未歸檔清單已變更，請重新確認。');
-          const plan = data.guestPlan(parse(AccountStorage.getItem('bookmarkData')), chosen);
-          const next = plan.build(chosen.map(() => 'add'));
-          if (!next) return null;
-          return [['bookmarkData', JSON.stringify(next)], [receiptKey, JSON.stringify([...new Set([...receipts(), ...fingerprints])])]];
-        }, { deferDriveSync: true });
-        if (!changed) throw new Error('未歸檔清單已變更，請重新確認。');
+        await adoptBookmarks(fingerprints);
         selected.clear(); removing.clear();
         let cleanupError;
         try { if (originals.size) removeOriginals(originals); } catch (error) { cleanupError = error; }
-        window.bmLoadData();
-        if (window.viewMode === 'bookmark') window.renderBookmarks();
+        reloadBookmarks();
         showToast(cleanupError ? '書籤已歸檔，訪客原檔清理未完成：' + cleanupError.message : '已歸檔 ' + fingerprints.size + ' 筆書籤。');
       } catch (error) { showToast('書籤歸檔未完成：' + error.message); }
       finally { busy = false; await refresh(); render(); }
@@ -302,9 +335,10 @@ registerPlugin('bookmark-guest', {
     archive.onclick = () => {
       if (busy || !selected.size) return;
       const fingerprints = new Set(selected);
-      const originals = new Set(entries.filter(entry => fingerprints.has(entry.fingerprint) && removing.has(entry.fingerprint)).map(content));
-      if (originals.size) confirmAction({ message: '確定要歸檔，並移除所選訪客原檔？', confirmText: '歸檔並移除' }, () => void commit(fingerprints, originals));
-      else void commit(fingerprints, originals);
+      const removingEntries = entries.filter(entry => fingerprints.has(entry.fingerprint) && removing.has(entry.fingerprint));
+      const originals = new Set(removingEntries.map(content));
+      GuestDiffPanel.confirmAccountArchive({ noun: '書籤', count: fingerprints.size, removeCount: removingEntries.length },
+        () => void commit(fingerprints, originals));
     };
     upload.onclick = async () => {
       if (busy || !selected.size) return;
@@ -312,7 +346,54 @@ registerPlugin('bookmark-guest', {
       if (!drive?.uploadGuestBookmarks) { showToast('訪客書籤上傳功能尚未載入。'); return; }
       const incoming = entries.filter(entry => selected.has(entry.fingerprint));
       busy = true; render();
-      try { await drive.uploadGuestBookmarks(incoming); } finally { busy = false; render(); }
+      try {
+        await drive.uploadGuestBookmarks(incoming, async indexes => {
+          await adoptBookmarks(new Set(indexes.map(index => incoming[index].fingerprint)));
+          reloadBookmarks();
+          await refresh();
+        });
+      } finally { busy = false; render(); }
+    };
+    this.openGuestCleanup = (target, { viewOriginals = false } = {}) => {
+      function read() {
+        const raw = AccountStorage.getItem('bookmarkData');
+        const sources = AccountStorage.legacyEntries().filter(([key]) => key === 'bookmarkData')
+          .sort((a, b) => a[2].localeCompare(b[2]));
+        const rows = value => {
+          const themes = new Map(value.themes.map(theme => [theme.id, theme.name]));
+          return value.favorites.flatMap((card, index) => {
+            if (!card || typeof card !== 'object' || Array.isArray(card)) return [];
+            const ids = card.themeIds ?? (card.themeId ? [card.themeId] : []);
+            const tags = [...new Set(ids.filter(id => id !== 'all').map(id => themes.get(id)).filter(Boolean))];
+            return [{ index, title: card.title || card.url || '未命名書籤', tags,
+              content: content({ card, themes: value.themes }) }];
+          });
+        };
+        return {
+          version: JSON.stringify([raw, sources]), raw,
+          local: rows(parse(raw)),
+          guest: GuestDiffPanel.groupCleanupGuests(sources.flatMap(([, value]) => rows(parse(value))))
+        };
+      }
+      return GuestDiffPanel.openCleanup({
+        noun: '書籤', icon: 'bookmark', target, read, viewOriginals,
+        async remove(target, chosen, snapshot, scope) {
+          if (target === 'guest') {
+            removeOriginals(new Set(chosen.map(row => row.content)));
+            return;
+          }
+          await AccountStorage.updateEntries(() => {
+            if (AccountStorage.localScope() !== scope || read().version !== snapshot.version) {
+              throw new Error('本機或訪客資料已變更，請重新選擇。');
+            }
+            const deleting = new Set(chosen.map(row => row.index));
+            const value = parse(snapshot.raw);
+            value.favorites = value.favorites.filter((_, index) => !deleting.has(index));
+            return [['bookmarkData', JSON.stringify(value)]];
+          }, { deferDriveSync: true });
+        },
+        async refresh() { reloadBookmarks(); await refresh(); }
+      });
     };
     const refresh = this.refresh = async () => {
       const current = ++request;
@@ -333,7 +414,11 @@ registerPlugin('bookmark-guest', {
       if (window.viewMode !== 'bookmark') return false;
       if (diff.opened) { close(); return true; }
       await refresh();
-      if (!entries.length || window.viewMode !== 'bookmark') return false;
+      if (window.viewMode !== 'bookmark') return false;
+      if (!entries.length) {
+        await this.openGuestCleanup('guest', { viewOriginals: true });
+        return true;
+      }
       diff.open(render);
       return true;
     };

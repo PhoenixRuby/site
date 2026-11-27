@@ -37,7 +37,7 @@ registerPlugin('card', {
   },
   load() {
 	const subCssList = ['card', 'card-export', 'card-import', 'card-totp', 'guest-upload'];
-	const subPlugins = ['card-export', 'card-import', 'card-sort', 'card-totp', 'card-setting', 'card-help'];
+	const subPlugins = ['card-export', 'card-import', 'card-sort', 'card-totp', 'card-setting', 'card-help', 'card-share'];
 	
 	// 1. 並行（Parallel）載入所有子插件所需的 CSS 樣式表
 	const cssPromise = Promise.all(
@@ -46,7 +46,10 @@ registerPlugin('card', {
 
     // 2. 並行（Parallel）下載所有子插件的 JavaScript 腳本
     const pluginsPromise = Promise.all(
-      subPlugins.map(name => loadPluginScript(name))
+      subPlugins.map(async name => {
+        if (name === 'card-share') await loadCoreScript('drive-share');
+        return loadPluginScript(name);
+      })
     );
 
     // 3. 當所有樣式與腳本皆載入完成後，啟動初始化流程
@@ -123,7 +126,6 @@ registerPlugin('card', {
 	}
 
     // ── renderGrid ────────────────────────────────────────────────
-    var BROKEN_ICON_SVG = '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="var(--text-dim)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".4"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="3" x2="21" y2="21"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
 
     const guestCardReceiptKey = 'guest-card-import-receipts';
 
@@ -141,7 +143,7 @@ registerPlugin('card', {
       const { id, ...content } = card;
       return JSON.stringify(content, (_, value) => {
         if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
-        return Object.fromEntries(Object.keys(value).sort().map(name => [name, value[name]]));
+        return Object.fromEntries(Object.keys(value).filter(name => !['_cardShareId', '_cardShareItemId'].includes(name)).sort().map(name => [name, value[name]]));
       });
     }
 
@@ -244,11 +246,17 @@ registerPlugin('card', {
     }
 
     const guestPinMarkup = GuestDiffPanel.pinMarkup('card-guest');
-    const guestShell = GuestDiffPanel.createShell({ mode: 'card', noun: '卡片', prefix: 'card-guest',
+    const guestShell = GuestDiffPanel.createShell({ mode: 'card', noun: '卡片', prefix: 'card-guest', archive: true, viewOriginals: true,
       sideHTML: `<div class="card-guest-reader" aria-label="未歸檔卡片內容"></div>
         <footer class="card-guest-side-footer">${guestPinMarkup}</footer>` });
     const guestPanel = guestShell.panel;
     const guestUpload = guestPanel.querySelector('.card-guest-upload');
+    const guestArchive = guestPanel.querySelector('[data-archive]');
+    const guestOriginalCount = guestPanel.querySelector('[data-guest-original-count]');
+    guestArchive.addEventListener('click', archiveGuestSelection);
+    guestPanel.querySelector('[data-view-originals]').addEventListener('click', () => {
+      void this.openGuestCleanup('guest', { viewOriginals: true });
+    });
     const guestFilters = guestPanel.querySelectorAll('[data-filter]');
     let guestFilter = 'all';
     const focusGuestFilter = () => guestPanel.querySelector('[aria-pressed="true"][data-filter]')?.focus();
@@ -267,6 +275,17 @@ registerPlugin('card', {
     let guestCards = [];
     const diff = GuestDiffPanel.create({ ...guestShell, mode: 'card', compareClass: 'card-guest-compare',
       onResize: () => scheduleCardResize(),
+      onBatchModeChange() {
+        if (diff.batchMode) {
+          removeContextMenu();
+          if (viewedGuest !== null) {
+            setGuestSideReader(null);
+            return;
+          }
+        }
+        updateGuestSelection();
+      },
+      onBatchPin: setGuestPins,
       beforeClose: () => { cancelAnimationFrame(quicksandFrame); cancelAnimationFrame(guestQuicksandFrame); },
       onClose: () => setGuestCompareLayout(document.getElementById('app-content'), false)
     });
@@ -279,7 +298,11 @@ registerPlugin('card', {
         return true;
       }
       await refreshGuestCards();
-      if (window.viewMode !== 'card' || !guestCards.length) return false;
+      if (window.viewMode !== 'card') return false;
+      if (!guestCards.length) {
+        await this.openGuestCleanup('guest', { viewOriginals: true });
+        return true;
+      }
       const wrapper = document.getElementById('app-content');
       diff.open(() => { setGuestCompareLayout(wrapper, true); renderGuestGrid(); });
       return true;
@@ -310,11 +333,19 @@ registerPlugin('card', {
     this.getGuestCount = () => guestCards.length;
 
     function setGuestPin(fingerprint, pinned) {
-      if (archivingGuestCards || !guestCards.some(entry => entry.fingerprint === fingerprint)) return;
-      if (pinned) guestSelection.add(fingerprint);
-      else {
-        guestSelection.delete(fingerprint);
-        removeGuestOriginal.delete(fingerprint);
+      setGuestPins([fingerprint], pinned);
+    }
+
+    function setGuestPins(fingerprints, pinned) {
+      if (archivingGuestCards) return;
+      const available = new Set(guestCards.map(entry => entry.fingerprint));
+      for (const fingerprint of fingerprints) {
+        if (!available.has(fingerprint)) continue;
+        if (pinned) guestSelection.add(fingerprint);
+        else {
+          guestSelection.delete(fingerprint);
+          removeGuestOriginal.delete(fingerprint);
+        }
       }
       updateGuestSelection();
     }
@@ -334,7 +365,9 @@ registerPlugin('card', {
     }
 
     function updateGuestSelection() {
-      guestUpload.hidden = guestSelection.size === 0;
+      guestArchive.hidden = guestUpload.hidden = guestSelection.size === 0;
+      guestArchive.textContent = '歸檔為帳號副本（' + guestSelection.size + '）';
+      guestArchive.disabled = archivingGuestCards;
       guestUpload.textContent = '上傳至雲端（' + guestSelection.size + '）';
       guestUpload.disabled = archivingGuestCards;
       diff.updateFilters(guestCards.length, guestSelection.size, guestFilter);
@@ -346,6 +379,7 @@ registerPlugin('card', {
           guestFilter === 'unselected' && selected;
         if (!tile.hidden) visibleCount++;
       }
+      diff.updateBatch(guestTiles, guestCards.map(entry => entry.fingerprint), guestSelection, archivingGuestCards);
       guestEmpty.hidden = visibleCount > 0;
       if (diff.opened) scheduleCardResize();
       const guestCompareScroll = diff.listScroll;
@@ -394,8 +428,15 @@ registerPlugin('card', {
         showToast('訪客卡片上傳功能尚未載入。');
         return;
       }
-      const cards = guestCards.filter(entry => guestSelection.has(entry.fingerprint)).map(entry => entry.card);
-      if (cards.length && !archivingGuestCards) await drive.uploadGuestCards(cards);
+      const entries = guestCards.filter(entry => guestSelection.has(entry.fingerprint));
+      if (!entries.length || archivingGuestCards) return;
+      await drive.uploadGuestCards(entries.map(entry => entry.card), 'card', async indexes => {
+        const fingerprints = new Set(indexes.map(index => entries[index].fingerprint));
+        if (!await adoptGuestCards(fingerprints)) {
+          throw new Error('未歸檔清單已變更，請確認釘選項目。');
+        }
+        reloadArchivedCards();
+      });
     });
 
     function archiveGuestSelection() {
@@ -404,16 +445,16 @@ registerPlugin('card', {
       const removing = guestCards.filter(entry =>
         selected.has(entry.fingerprint) && removeGuestOriginal.has(entry.fingerprint));
       const originals = new Set(removing.map(({ card }) => cardContent(card)));
-      const commit = () => void commitGuestArchive(selected, originals);
-      if (removing.length) {
-        const names = removing.map(({ card }) => card.title || '未命名卡片').join('、');
-        confirmAction({
-          message: '確定要歸檔，並移除以下訪客原檔？' + names,
-          confirmText: '歸檔並移除'
-        }, commit);
-        return;
-      }
-      void commit();
+      GuestDiffPanel.confirmAccountArchive({ noun: '卡片', count: selected.size, removeCount: removing.length },
+        () => void commitGuestArchive(selected, originals));
+    }
+
+    function reloadArchivedCards() {
+      data = loadData();
+      currentOrder = loadOrder();
+      void initModules(data).catch(error => console.warn('卡片模組載入失敗', error));
+      renderToolbar();
+      if (window.viewMode === 'card') renderGrid();
     }
 
     async function commitGuestArchive(selected, originals) {
@@ -432,11 +473,7 @@ registerPlugin('card', {
               cleanupError = error;
             }
           }
-          data = loadData();
-          currentOrder = loadOrder();
-          void initModules(data).catch(error => console.warn('卡片模組載入失敗', error));
-          renderToolbar();
-          if (window.viewMode === 'card') renderGrid();
+          reloadArchivedCards();
           showToast(cleanupError ? '卡片已歸檔，訪客原檔清理未完成：' + cleanupError.message :
             '已歸檔 ' + selected.size + ' 張卡片。');
           return true;
@@ -451,6 +488,48 @@ registerPlugin('card', {
         updateGuestSelection();
       }
     }
+
+    this.openGuestCleanup = (target, { viewOriginals = false } = {}) => {
+      function read() {
+        const raw = AccountStorage.getItem('site_data');
+        const order = AccountStorage.getItem('card_order');
+        const sources = AccountStorage.legacyEntries().filter(([key]) => key === 'site_data' || key === 'card_order')
+          .sort((a, b) => a[2].localeCompare(b[2]));
+        const rows = cards => cards.flatMap((card, index) => card && typeof card === 'object' && !Array.isArray(card)
+          ? [{ index, title: card.title || '未命名卡片', content: cardContent(card) }] : []);
+        return {
+          version: JSON.stringify([raw, order, sources]), raw, order,
+          local: rows(readArray(raw)),
+          guest: GuestDiffPanel.groupCleanupGuests(sources.flatMap(([key, value]) => key === 'site_data' ? rows(readArray(value)) : []))
+        };
+      }
+      return GuestDiffPanel.openCleanup({
+        noun: '卡片', icon: 'card', target, read, viewOriginals, pendingCount: guestCards.length,
+        async remove(target, chosen, snapshot, scope) {
+          if (target === 'guest') {
+            removeGuestOriginals(new Set(chosen.map(row => row.content)));
+            return;
+          }
+          await AccountStorage.updateEntries(() => {
+            if (AccountStorage.localScope() !== scope || read().version !== snapshot.version) {
+              throw new Error('本機或訪客資料已變更，請重新選擇。');
+            }
+            const deleting = new Set(chosen.map(row => row.index));
+            const remaining = [];
+            const positions = new Map();
+            readArray(snapshot.raw).forEach((card, index) => {
+              if (deleting.has(index)) return;
+              remaining.push(card);
+              positions.set(index + 1, remaining.length);
+            });
+            const order = new Set(readArray(snapshot.order).map(index => positions.get(index)).filter(Boolean));
+            for (const position of positions.values()) order.add(position);
+            return [['site_data', JSON.stringify(remaining)], ['card_order', JSON.stringify([...order])]];
+          }, { deferDriveSync: true });
+        },
+        async refresh() { reloadArchivedCards(); await refreshGuestCards(); }
+      });
+    };
 
     function renderGuestCard({ card, fingerprint }) {
       const tile = renderCard({ ...card, icon: typeof card.icon === 'string' ? card.icon : '' }, true);
@@ -473,16 +552,12 @@ registerPlugin('card', {
       });
       tile.addEventListener('click', togglePreview);
       tile.addEventListener('keydown', event => {
-        if (event.key === 'Enter' || event.key === ' ') {
+        if (event.target === tile && (event.key === 'Enter' || event.key === ' ')) {
           event.preventDefault();
           togglePreview();
         }
       });
-      tile.addEventListener('contextmenu', event => {
-        event.preventDefault();
-        const bounds = tile.getBoundingClientRect();
-        const x = event.clientX || bounds.left;
-        const y = event.clientY || bounds.top;
+      bindContextMenu(tile, (x, y) => {
         showGuestContextMenu(x, y, card, fingerprint, tile);
       });
       return { tile, fingerprint };
@@ -533,7 +608,7 @@ registerPlugin('card', {
       archive.type = 'button';
       archive.setAttribute('role', 'menuitem');
       const updateArchive = () => {
-        archive.textContent = '歸檔至本機（' + guestSelection.size + '）';
+        archive.textContent = '歸檔為帳號副本（' + guestSelection.size + '）';
         archive.hidden = guestSelection.size === 0;
         archive.disabled = archivingGuestCards;
       };
@@ -774,6 +849,7 @@ registerPlugin('card', {
       try {
         const cards = await listGuestCards();
         if (request !== guestPreviewRequest || window.viewMode !== 'card') return;
+        guestOriginalCount.textContent = `（${AccountStorage.guestItemCount('card')}）`;
         const key = cards.map(({ fingerprint }) => fingerprint).join(',');
         if (key === guestPreviewKey) return;
         guestPreviewKey = key;
@@ -801,6 +877,47 @@ registerPlugin('card', {
       if (window.viewMode === 'card') void refreshGuestCards();
     });
 
+    function updateShareTiles(reflow = true) {
+      if (window.viewMode !== 'card') return;
+      const wrapper = document.getElementById('app-content');
+      const share = window.plugins['card-share'];
+      if (!wrapper || !share) return;
+      const hadReceived = wrapper.querySelector(':scope > .card-received-main');
+      const owned = wrapper.querySelectorAll(':scope > [data-owned-card-index]');
+      let totpReset = false;
+      function resetTotp() {
+        if (totpReset) return;
+        totpReset = true;
+        window.totpBeforeRender?.();
+        for (const tile of owned) {
+          tile.querySelectorAll(':scope > .list-totp').forEach(node => node.remove());
+          const card = data[Number(tile.dataset.ownedCardIndex) - 1];
+          if (card) window.totpRenderCard?.(tile, card);
+        }
+      }
+      if (reflow && hadReceived) resetTotp();
+      const hasReceived = share.renderReceivedCards(wrapper, (card, live) => {
+        const tile = renderCard(card, !live, true);
+        if (live && window.totpRenderCard) {
+          if (reflow) resetTotp();
+          window.totpRenderCard(tile, card);
+        }
+        return tile;
+      }, showReceivedContextMenu, saveReceivedCopy);
+      const empty = wrapper.querySelector('.card-empty');
+      if (empty) empty.hidden = hasReceived;
+      for (const tile of owned) {
+        share.markSentCard(tile, data[Number(tile.dataset.ownedCardIndex) - 1]);
+      }
+      if (totpReset) window.totpAfterRender?.();
+      if (reflow && (hadReceived || hasReceived)) resizeQuicksand('#app-content', '#app-content', true);
+    }
+
+    window.addEventListener('card_share_registry_v1:received', updateShareTiles);
+    window.addEventListener('card_share_registry_v1:sent', updateShareTiles);
+    window.addEventListener('site-data-saved', updateShareTiles);
+    window.addEventListener('site-account-ready', updateShareTiles);
+
     window.addEventListener('storage', event => {
       if (window.viewMode === 'card' && (event.key === null ||
           /^(site-guest:)?(site_data|card_order)$/.test(event.key))) void refreshGuestCards();
@@ -821,31 +938,33 @@ registerPlugin('card', {
 
       if (data.length === 0) {
         if (window.viewMode === 'card') renderGuestGrid();
-        window.totpAfterRender?.();
         var emptyDiv = document.createElement('div');
         emptyDiv.className = 'card-empty';
         emptyDiv.innerHTML = `<div class="card-empty-icon">${resolveIcon("card", '#38bdf8', 64)}</div><div>尚無卡片</div><div style="font-size:12px;margin-top:4px">點擊工具列 <kbd style="background:var(--surface);border:1px solid var(--border);border-bottom-width:3px;border-radius:4px;padding:1px 6px;font-size:11px;color:var(--text)">+</kbd> 按鈕新增</div><div style="font-size:12px;margin-top:6px;color:var(--text-dim)">或拖曳 JSON 檔至畫面快速匯入</div>`;
         wrapper.appendChild(emptyDiv);
+        updateShareTiles(false);
+        window.totpAfterRender?.();
         attachCompareScrolls(wrapper, comparing);
-        if (comparing) resizeQuicksand("#app-content", "#app-content");
+        resizeQuicksand("#app-content", "#app-content");
         return;
       }
 
       currentOrder.forEach(oneBasedIdx => {
         const block = data[oneBasedIdx - 1];
         const container = renderCard(block);
+        container.dataset.ownedCardIndex = oneBasedIdx;
         if (typeof window.totpRenderCard === 'function') window.totpRenderCard(container, block);
 
-        container.addEventListener('contextmenu', (e) => {
-          e.preventDefault();
+        bindContextMenu(container, (x, y) => {
           if (typeof window.showCardContextMenu === 'function') {
-            window.showCardContextMenu(e.clientX, e.clientY, oneBasedIdx);
+            window.showCardContextMenu(x, y, oneBasedIdx);
           }
         });
 
         wrapper.appendChild(container);
       });
 
+      updateShareTiles(false);
       if (window.viewMode === 'card') renderGuestGrid();
       window.totpAfterRender?.();
       attachCompareScrolls(wrapper, comparing);
@@ -853,7 +972,7 @@ registerPlugin('card', {
     }
 
     // ── resizeQuicksand ───────────────────────────────────────────
-    function renderCard(block, preview = false) {
+    function renderCard(block, preview = false, received = false) {
       const container = document.createElement("div");
       container.className = "list-container";
 
@@ -871,14 +990,14 @@ registerPlugin('card', {
         iconDiv.alt = block.title;
         iconDiv.onerror = function () {
           var placeholder = document.createElement("div");
-          placeholder.className = "icon-pic";
-          placeholder.innerHTML = BROKEN_ICON_SVG;
+          placeholder.className = "icon-pic card-icon-placeholder";
+          placeholder.innerHTML = resolveIcon('card', '#808080', 32);
           this.replaceWith(placeholder);
         };
       } else {
         iconDiv = document.createElement("div");
-        iconDiv.className = "icon-pic";
-        iconDiv.innerHTML = BROKEN_ICON_SVG;
+        iconDiv.className = "icon-pic card-icon-placeholder";
+        iconDiv.innerHTML = resolveIcon('card', '#808080', 32);
       }
       const titleDiv = document.createElement("div");
       titleDiv.className = "icon-title";
@@ -889,7 +1008,7 @@ registerPlugin('card', {
 
       left.appendChild(iconDiv);
       left.appendChild(titleDiv);
-      left.appendChild(typeDiv);
+      if (block.type || !received) left.appendChild(typeDiv);
 
       const right = document.createElement("div");
       right.className = "list-content";
@@ -919,11 +1038,16 @@ registerPlugin('card', {
 
 
           if (it.link) {
-            const a = document.createElement("a");
-            a.href = it.link;
-            a.target = "_blank";
-            a.rel = "noopener noreferrer";
-            const svg = createCardIcon("link", null);
+            const clickable = !received || /^https?:\/\//i.test(it.link.trim());
+            const link = document.createElement(clickable ? "a" : "span");
+            if (clickable) {
+              link.href = it.link;
+              link.target = "_blank";
+              link.rel = "noopener noreferrer";
+            } else {
+              link.setAttribute("aria-label", it.link);
+            }
+            link.appendChild(createCardIcon("link", null));
             li.dataset.tooltip = it.link;
             li.classList.add('has-tooltip');
             li.addEventListener('mouseenter', function () {
@@ -931,8 +1055,7 @@ registerPlugin('card', {
               if (rect.top < 70) li.classList.add('to-bottom');
               else li.classList.remove('to-bottom');
             });
-            a.appendChild(svg);
-            li.appendChild(a);
+            li.appendChild(link);
           }
 
           if (it.user) {
@@ -1045,16 +1168,63 @@ registerPlugin('card', {
       main.appendChild(left);
       main.appendChild(right);
       container.appendChild(main);
+      if (preview) {
+        block.itemlist.forEach((group, groupIndex) => {
+          group.item.forEach((item, itemIndex) => {
+            if (!item.totp || item._hidden) return;
+            const digits = document.createElement('div');
+            digits.className = 'cm-draft-totp';
+            digits.setAttribute('aria-label', 'TOTP 驗證碼已遮罩');
+            digits.dataset.groupIndex = groupIndex;
+            digits.dataset.itemIndex = itemIndex;
+            for (let index = 0; index < 6; index++) {
+              const digit = document.createElement('span');
+              digit.textContent = '•';
+              digits.appendChild(digit);
+            }
+            container.appendChild(digits);
+          });
+        });
+      }
 
       return container;
     }
 
     this.renderPreview = card => renderCard(card, true);
+    this.getShareCards = () => [...data];
+    this.assignShareIds = async cards => {
+      if (cards.some(card => !data.includes(card))) throw new Error('卡片已變更，請重新開啟分享面板。');
+      const selected = new Set(cards);
+      const used = new Set();
+      const next = data.map(card => {
+        if (!selected.has(card)) return card;
+        const shareItemId = window.plugins['card-share'].shareItemId;
+        const itemlist = (card.itemlist || []).map(group => ({
+          ...group,
+          item: (group.item || []).map(item => item._cardShareItemId ? item
+            : { ...item, _cardShareItemId: shareItemId(item) })
+        }));
+        return { ...card, itemlist, _cardShareId: card._cardShareId || crypto.randomUUID() };
+      });
+      for (const card of next) {
+        if (!card._cardShareId) continue;
+        if (used.has(card._cardShareId)) throw new Error('卡片分享識別碼重複，請檢查匯入資料。');
+        used.add(card._cardShareId);
+      }
+      const ids = cards.map(card => next[data.indexOf(card)]._cardShareId);
+      if (next.some((card, index) => card !== data[index])) {
+        await AccountStorage.saveEntries([['site_data', JSON.stringify(next)]], undefined, { deferDriveSync: true });
+        data = next;
+        window.data = data;
+        renderGrid();
+      }
+      return ids;
+    };
 
     let quicksandFrame;
     let guestQuicksandFrame;
 
-    function resizeQuicksand(parentSelector, targetSelector) {
+    function resizeQuicksand(parentSelector, targetSelector, immediate = false) {
       const parent = document.querySelector(parentSelector);
       const target = document.querySelector(targetSelector);
       if (window.viewMode !== 'card' || !parent || !target || diff.panelAnimation || diff.closing) return;
@@ -1064,7 +1234,7 @@ registerPlugin('card', {
       const comparing = target.classList.contains('card-guest-compare');
       quicksandFrame = animateQuicksand(target, ':scope > .list-container', comparing, frame => {
         quicksandFrame = frame;
-      });
+      }, immediate);
       if (comparing) {
         guestQuicksandFrame = animateQuicksand(guestGrid, ':scope > .card-guest-tile:not([hidden])', false, frame => {
           guestQuicksandFrame = frame;
@@ -1072,7 +1242,7 @@ registerPlugin('card', {
       }
     }
 
-    function animateQuicksand(target, selector, fixedHeight, setFrame) {
+    function animateQuicksand(target, selector, fixedHeight, setFrame, immediate = false) {
       const cards = Array.from(target.querySelectorAll(selector));
       if (!cards.length) {
         if (!fixedHeight) target.style.height = '';
@@ -1095,7 +1265,11 @@ registerPlugin('card', {
       const scrollTop = target.scrollTop;
       target.style.position = 'relative';
       if (!fixedHeight) target.style.height = 'auto';
-      for (const card of cards) card.style.position = '';
+      for (const card of cards) {
+        card.style.position = '';
+        card.style.top = '';
+        card.style.left = '';
+      }
       const newRects = readPositions();
       const newHeight = target.scrollHeight;
       if (!fixedHeight) target.style.height = oldHeight + 'px';
@@ -1116,7 +1290,7 @@ registerPlugin('card', {
 
       const moved = newRects.some(({ top, left }, index) =>
         top !== oldRects[index].top || left !== oldRects[index].left);
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches || (!moved && (fixedHeight || oldHeight === newHeight))) {
+      if (immediate || matchMedia('(prefers-reduced-motion: reduce)').matches || (!moved && (fixedHeight || oldHeight === newHeight))) {
         paint(1);
         target.scrollTop = scrollTop;
         return;
@@ -1188,6 +1362,7 @@ registerPlugin('card', {
       var countdown = document.querySelector('.countdown-container');
       if (countdown) countdown.style.display = 'none';
       setModeFavicon('card');
+      void window.plugins['card-share']?.refreshReceivedGrid?.();
       renderGrid();
     };
 
@@ -1250,7 +1425,7 @@ registerPlugin('card', {
             <div id="cmGroups"></div>
             </div>
             <details class="cm-draft-preview" open>
-              <summary>卡片預覽</summary>
+              <summary aria-label="卡片預覽" title="卡片預覽"></summary>
               <div id="cmDraftCard" class="cm-draft-card"></div>
             </details>
           </div>
@@ -1366,6 +1541,36 @@ registerPlugin('card', {
     const basicPreviewSelectors = { icon: ".icon-pic", title: ".icon-title", environment: "[data-type]" };
     const draftPreview = document.getElementById('cmDraftCard');
     const draftPanel = draftPreview.closest('.cm-draft-preview');
+    const editorPanel = modalBg.querySelector('.cm-editor-panel');
+    if (typeof NiceScroll === 'function') new NiceScroll(editorPanel.parentElement);
+    const narrowEditor = matchMedia('(max-width: 640px)');
+    let editorCollapsed = false;
+
+    function placeEditorPanel() {
+      const buttons = groupNav.querySelectorAll(':scope > button');
+      const activeButton = groupNav.querySelector(':scope > [aria-current="true"]');
+      for (const button of buttons) {
+        if (narrowEditor.matches) {
+          button.setAttribute('aria-expanded', String(button === activeButton && !editorCollapsed));
+        } else {
+          button.removeAttribute('aria-expanded');
+        }
+      }
+      editorPanel.hidden = narrowEditor.matches && editorCollapsed;
+      if (narrowEditor.matches && activeButton) {
+        if (activeButton.nextElementSibling !== editorPanel) activeButton.after(editorPanel);
+      } else if (editorPanel.parentElement === groupNav) {
+        draftPanel.before(editorPanel);
+      }
+    }
+
+    narrowEditor.addEventListener('change', () => {
+      const focused = document.activeElement;
+      placeEditorPanel();
+      if (editorPanel.contains(focused) && focused !== document.activeElement) {
+        focused.focus({ preventScroll: true });
+      }
+    });
 
     function highlightDraftSelection(focused = document.activeElement) {
       const groups = readGroups();
@@ -1452,8 +1657,12 @@ registerPlugin('card', {
 
     function refreshGroupNav() {
       basicPanel.hidden = Boolean(activeGroup);
-      groupNav.replaceChildren();
+      for (const entry of Array.from(groupNav.children)) {
+        if (entry !== editorPanel) entry.remove();
+      }
       const query = groupSearch.value.trim().toLocaleLowerCase();
+      let beforeEditor = editorPanel.parentElement === groupNav;
+      let entryCount = 0;
 
       function addEntry(label, group, count) {
         const button = document.createElement('button');
@@ -1470,13 +1679,16 @@ registerPlugin('card', {
         }
         if (group === activeGroup) button.setAttribute('aria-current', 'true');
         button.addEventListener('click', () => {
+          editorCollapsed = narrowEditor.matches && group === activeGroup && !editorCollapsed;
           activeGroup = group;
           activeBasicField = null;
           refreshGroupNav();
           highlightDraftSelection();
           groupNav.querySelector('[aria-current="true"]')?.focus();
         });
-        groupNav.appendChild(button);
+        groupNav.insertBefore(button, beforeEditor ? editorPanel : null);
+        if (group === activeGroup) beforeEditor = false;
+        entryCount++;
       }
 
       addEntry('卡片基本資料', null);
@@ -1487,11 +1699,12 @@ registerPlugin('card', {
           addEntry(name, group, group.querySelectorAll('.cm-item-row:not(.cm-item-deleted)').length);
         }
       });
-      if (query && groupNav.children.length === 1) {
+      if (query && entryCount === 1) {
         const message = document.createElement('small');
         message.textContent = '找不到符合的群組';
         groupNav.appendChild(message);
       }
+      placeEditorPanel();
     }
 
     groupSearch.addEventListener('input', refreshGroupNav);
@@ -1653,16 +1866,20 @@ registerPlugin('card', {
       ModalManager.showDialog(dialog, close);
       const width = dialog.offsetWidth;
       const height = dialog.offsetHeight;
-      dialog.style.left = Math.max(8, Math.min(rect.left, innerWidth - width - 8)) + 'px';
+      const left = narrowEditor.matches
+        ? (innerWidth - width) / 2
+        : Math.min(rect.left, innerWidth - width - 8);
+      dialog.style.left = Math.max(8, left) + 'px';
       dialog.style.top = Math.max(8, Math.min(innerHeight - height - 8,
         rect.bottom + 5 + height <= innerHeight - 8 ? rect.bottom + 5 : rect.top - height - 5)) + 'px';
       (selected || options.firstElementChild).focus({ preventScroll: true });
     }
 
-    function createItemRow(key, value, hidden) {
+    function createItemRow(key, value, hidden, shareItemId) {
       var row = document.createElement('div');
       row.className = 'cm-item-row';
       if (hidden) row.classList.add('cm-item-hidden');
+      const removeIcon = `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>`;
       row.innerHTML = `
         <button type="button" class="cm-btn cm-item-kind" aria-haspopup="dialog"></button>
         <input type="text" placeholder="值" aria-label="項目值">
@@ -1670,10 +1887,14 @@ registerPlugin('card', {
         <button type="button" class="cm-btn cm-copy-item" aria-label="複製項目值" title="複製項目值">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
         </button>
-        <button type="button" class="cm-btn cm-btn-danger" aria-label="刪除項目" title="刪除項目">×</button>`;
+        <button type="button" class="cm-btn cm-btn-danger" aria-label="刪除項目" title="刪除項目">${removeIcon}</button>`;
 
       const kindButton = row.querySelector('.cm-item-kind');
       row.dataset.kind = key || 'link';
+      if (shareItemId) {
+        row.dataset.shareItemId = shareItemId;
+        row.dataset.shareItemKind = row.dataset.kind;
+      }
       const input = row.querySelector('input');
       const eye = row.querySelector('.cm-eye-btn');
       if (value) input.value = value;
@@ -1737,7 +1958,8 @@ registerPlugin('card', {
         const deleted = row.classList.toggle('cm-item-deleted');
         kindButton.disabled = input.disabled = eye.disabled = deleted;
         copy.disabled = deleted || !input.value;
-        remove.textContent = deleted ? '復原' : '×';
+        if (deleted) remove.textContent = '復原';
+        else remove.innerHTML = removeIcon;
         remove.title = deleted ? '復原刪除' : '刪除項目';
         remove.setAttribute('aria-label', remove.title);
         cardMark();
@@ -1756,8 +1978,10 @@ registerPlugin('card', {
             <label><span>項目：</span><input type="text" placeholder="未命名群組" aria-label="群組名稱" class="cm-group-name"></label>
             <button type="button" class="cm-btn cm-rename-group" aria-label="編輯群組名稱" title="編輯群組名稱">${resolveIcon('edit')}</button>
           </div>
-          <button class="cm-btn cm-sort-group" title="排序項目">排序項目</button>
-          <button class="cm-btn cm-btn-danger cm-remove-group">刪除群組</button>
+          <div class="cm-group-actions">
+            <button class="cm-btn cm-sort-group" title="排序項目">排序項目</button>
+            <button class="cm-btn cm-btn-danger cm-remove-group">刪除群組</button>
+          </div>
         </div>
         <div class="cm-items"></div>
         <button class="cm-btn cm-add-item" style="margin-top:4px">+ 新增項目</button>`;
@@ -1785,9 +2009,9 @@ registerPlugin('card', {
           } else if (it.modal) {
             itemsContainer.appendChild(createItemRow('modal', it.modal, isHidden));
           } else {
-            var keys = Object.keys(it).filter(function(k) { return k !== '_hidden'; });
+            var keys = Object.keys(it).filter(function(k) { return k !== '_hidden' && k !== '_cardShareItemId'; });
             keys.forEach(function (k) {
-              itemsContainer.appendChild(createItemRow(k, it[k], isHidden));
+              itemsContainer.appendChild(createItemRow(k, it[k], isHidden, it._cardShareItemId));
             });
           }
         });
@@ -2007,6 +2231,7 @@ registerPlugin('card', {
           if (!value) return;
           const item = key === 'modal' ? { [value]: value, modal: value } : { [key]: value };
           if (row.classList.contains('cm-item-hidden')) item._hidden = true;
+          if (row.dataset.shareItemId && row.dataset.shareItemKind === key) item._cardShareItemId = row.dataset.shareItemId;
           items.set(row, item);
         });
         groups.set(group, { name, items });
@@ -2018,7 +2243,7 @@ registerPlugin('card', {
       const sections = { 新增: [], 修改: [], 刪除: [], 排序: [] };
       const current = readGroups();
       const original = JSON.parse(originalCard);
-      const itemKind = item => item.modal ? 'modal' : Object.keys(item).find(key => key !== '_hidden');
+      const itemKind = item => item.modal ? 'modal' : Object.keys(item).find(key => key !== '_hidden' && key !== '_cardShareItemId');
       const typeLabel = key => itemTypes.get(key) || key;
       const itemPath = (name, item) => '群組「' + name + '」 / ' + typeLabel(itemKind(item));
       const formatValue = (kind, value) => {
@@ -2101,21 +2326,6 @@ registerPlugin('card', {
     function updateDraftPreview(card) {
       if (draftPanel.hidden) return;
       const cardNode = renderCard(card, true);
-      card.itemlist.forEach((group, groupIndex) => {
-        group.item.forEach((item, itemIndex) => {
-          if (!item.totp || item._hidden) return;
-          const digits = document.createElement('div');
-          digits.className = 'cm-draft-totp';
-          digits.dataset.groupIndex = groupIndex;
-          digits.dataset.itemIndex = itemIndex;
-          for (let index = 0; index < 6; index++) {
-            const digit = document.createElement('span');
-            digit.textContent = '•';
-            digits.appendChild(digit);
-          }
-          cardNode.appendChild(digits);
-        });
-      });
       draftPreview.replaceChildren(cardNode);
       highlightDraftSelection();
     }
@@ -2163,6 +2373,7 @@ registerPlugin('card', {
 
     // ── 9. Open modal (add mode) ───────────────────────────────────
     function openAddModal() {
+      editorCollapsed = false;
       editingIdx = null;
       resetForm();
       activeGroup = null;
@@ -2180,6 +2391,7 @@ registerPlugin('card', {
     function openEditModal(oneBasedIdx) {
       var dataIdx = oneBasedIdx - 1;
       if (dataIdx < 0 || dataIdx >= data.length) return;
+      editorCollapsed = narrowEditor.matches;
       editingIdx = dataIdx;
       populateForm(data[dataIdx]);
       activeGroup = groupsDiv.firstElementChild;
@@ -2200,6 +2412,7 @@ registerPlugin('card', {
     });
     groupsDiv.addEventListener('change', cardMark);
     addGroupBtn.addEventListener('click', function () {
+      editorCollapsed = false;
       activeGroup = createGroup();
       groupsDiv.appendChild(activeGroup);
       groupSearch.value = '';
@@ -2278,6 +2491,7 @@ registerPlugin('card', {
     saveBtn.addEventListener('click', function () {
       var card = buildCardFromForm();
       if (!card.title) {
+        editorCollapsed = false;
         activeGroup = null;
         refreshGroupNav();
         titleInput.focus();
@@ -2290,7 +2504,11 @@ registerPlugin('card', {
         const creating = editingIdx === null;
         const nextData = [...data];
         if (creating) nextData.push(card);
-        else nextData[editingIdx] = card;
+        else {
+          const shareId = data[editingIdx]._cardShareId;
+          if (shareId) card._cardShareId = shareId;
+          nextData[editingIdx] = card;
+        }
         const nextOrder = creating ? [...currentOrder, nextData.length] : currentOrder;
         saveBtn.disabled = true;
         try {
@@ -2306,10 +2524,13 @@ registerPlugin('card', {
 
         data = nextData;
         currentOrder = nextOrder;
+        window.data = data;
+        window.currentOrder = currentOrder;
         if (typeof initModules === 'function') initModules(data);
         renderToolbar();
         renderGrid();
         showToast(creating ? '卡片已新增' : '卡片已更新');
+        if (card._cardShareId) window.plugins['card-share']?.cardSaved(card._cardShareId);
         cardEdited = false;
         clearEdited(titleEl);
         ModalManager.closeDialog(modalBg);
@@ -2352,6 +2573,8 @@ registerPlugin('card', {
         var src = data[oneBasedIdx - 1];
         if (!src) return;
         var clone = JSON.parse(JSON.stringify(src));
+        delete clone._cardShareId;
+        clone.itemlist?.forEach(group => group.item?.forEach(item => { delete item._cardShareItemId; }));
         var base = clone.title.replace(/-copy\(\d+\)$/, '');
         var n = 1;
         while (data.some(function (c) { return c.title === base + '-copy(' + n + ')'; })) n++;
@@ -2373,6 +2596,17 @@ registerPlugin('card', {
       });
 
       menu.appendChild(editBtn);
+      const sharing = window.plugins['card-share'];
+      if (sharing) {
+        const shareBtn = document.createElement('button');
+        shareBtn.textContent = '管理分享';
+        shareBtn.onclick = event => {
+          event.stopPropagation();
+          removeContextMenu();
+          sharing.openCard(data[oneBasedIdx - 1]);
+        };
+        menu.appendChild(shareBtn);
+      }
       menu.appendChild(copyBtn);
       menu.appendChild(deleteBtn);
 
@@ -2383,6 +2617,47 @@ registerPlugin('card', {
 
       mountCardContextMenu(menu, x, y);
     };
+
+    function showReceivedContextMenu(x, y, actions) {
+      removeContextMenu();
+      const menu = document.createElement('div');
+      menu.className = 'card-ctx-menu';
+      for (const [label, action] of actions) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = label;
+        button.onclick = event => {
+          event.stopPropagation();
+          removeContextMenu();
+          action();
+        };
+        menu.appendChild(button);
+      }
+      mountCardContextMenu(menu, x, y);
+    }
+
+    async function saveReceivedCopy(card, client) {
+      let nextData;
+      let nextOrder;
+      await AccountStorage.updateEntries(() => {
+        client.assertAccount();
+        const base = (card.title || '未命名卡片').replace(/-copy\(\d+\)$/, '');
+        let suffix = 1;
+        while (data.some(item => item.title === base + '-copy(' + suffix + ')')) suffix++;
+        nextData = [...data, { ...card, title: base + '-copy(' + suffix + ')' }];
+        nextOrder = [...currentOrder, nextData.length];
+        return [
+          ['site_data', JSON.stringify(nextData)],
+          ['card_order', JSON.stringify(nextOrder)]
+        ];
+      });
+      client.assertAccount();
+      data = window.data = nextData;
+      currentOrder = window.currentOrder = nextOrder;
+      renderToolbar();
+      renderGrid();
+      showToast('已另存為自己的卡片。');
+    }
 
     function mountCardContextMenu(menu, x, y) {
       document.body.appendChild(menu);

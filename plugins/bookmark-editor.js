@@ -36,6 +36,10 @@ registerPlugin('bookmark-editor', {
     document.body.appendChild(el);
     this.root = el;
     this.$ = id => el.querySelector('#' + id);
+    if (typeof NiceScroll === 'function') {
+      new NiceScroll(this.$('bmWizardBody'));
+      this.themeScroll = new NiceScroll(this.$('bmEditThemeList'));
+    }
     this.step = 1; this.pendingThemes = []; this.thumbnail = null; this.id = null; this.type = 'url'; this.dirty = false;
     this.$('bmEditCloseBtn').onclick = () => this.close();
     el.addEventListener('click', e => { if (e.target === el) this.close(); });
@@ -79,14 +83,18 @@ registerPlugin('bookmark-editor', {
     this.dirty = true;
   },
   renderThemes(checked) {
-    const list = this.$('bmEditThemeList'); list.replaceChildren();
+    const list = this.$('bmEditThemeList');
+    const entries = document.createDocumentFragment();
     const themes = [...window.plugins['bookmark-data'].get().themes, ...this.pendingThemes];
     themes.filter(t => t.id !== 'all').forEach(t => {
       const label = document.createElement('label'); label.className = 'bm-theme-check-item';
       const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = t.id; cb.checked = checked.includes(t.id);
-      label.append(cb, document.createTextNode((t.icon ? t.icon + ' ' : '') + t.name)); list.append(label);
+      label.append(cb, document.createTextNode((t.icon ? t.icon + ' ' : '') + t.name)); entries.append(label);
     });
-    if (!list.children.length) { const p = document.createElement('small'); p.textContent = '尚無主題，可在下方建立'; list.append(p); }
+    if (!entries.children.length) { const p = document.createElement('small'); p.textContent = '尚無主題，可在下方建立'; entries.append(p); }
+    const scrollbar = this.themeScroll?.scrollbar;
+    if (scrollbar) list.replaceChildren(entries, scrollbar);
+    else list.replaceChildren(entries);
   },
   updateThemeWarning(showIfEmpty) {
     const hasTheme = this.checkedThemes().length > 0;

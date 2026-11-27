@@ -1,4 +1,5 @@
 .card-guest-upload-flow {
+  --upload-comparison-line: #8296a8;
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(36px, 10vw, 72px) minmax(0, 1fr);
   align-items: center;
@@ -40,9 +41,11 @@
   font-variant-numeric: tabular-nums;
 }
 .card-guest-upload-count[data-local-count] { background: #555; }
+.card-guest-upload-count[data-local-copy-count] { background: #43549a; }
 .card-guest-upload-count[data-guest-count] { background: #1769a6; }
 .card-guest-upload-cloud-counts [data-cloud-current] { background: #23764a; }
 .card-guest-upload-cloud-counts [data-cloud-projected] { background: #a94813; }
+.card-guest-upload-count[data-zero-count] { background: #555; }
 .card-guest-upload-flow.is-inactive .card-guest-upload-count[data-guest-count],
 .card-guest-upload-flow.is-inactive .card-guest-upload-count[data-cloud-current] { background: #555; }
 .card-guest-upload-flow.is-inactive .card-guest-upload-cloud-counts > span + span { display: none; }
@@ -51,8 +54,8 @@
   align-self: stretch;
   color: var(--accent);
 }
-.card-guest-upload-flow.is-inactive .card-guest-upload-connector { opacity: .35; }
-.card-guest-upload-flow.is-inactive .card-guest-upload-connector::before { opacity: 1; }
+.card-guest-upload-flow.is-inactive .card-guest-upload-connector::after,
+.card-guest-upload-flow.is-inactive .card-guest-upload-connector > span { opacity: .35; }
 .card-guest-upload-connector::before,
 .card-guest-upload-connector::after {
   content: "";
@@ -62,9 +65,11 @@
 }
 .card-guest-upload-connector::before {
   inset: 25% 50% 50% 0;
+  border-style: dashed;
+  border-color: var(--upload-comparison-line);
   border-block-end: 0;
   border-radius: 0 8px 0 0;
-  opacity: .35;
+  opacity: .38;
 }
 .card-guest-upload-connector::after {
   inset: 50% 50% 25% 0;
@@ -88,10 +93,6 @@
 }
 @media (max-width: 480px) {
   .card-guest-upload-flow { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .card-guest-upload-connector { height: 22px; text-align: center; }
-  .card-guest-upload-connector::before { content: "↓"; position: static; border: 0; opacity: 1; }
-  .card-guest-upload-connector::after,
-  .card-guest-upload-connector > span { display: none; }
 }
 .card-guest-upload-heading .google-drive-backup-icon [data-svgicon] {
   width: 18px;
@@ -105,18 +106,52 @@
   cursor: pointer;
 }
 .card-guest-upload-heading::-webkit-details-marker { display: none; }
-.card-guest-upload-heading::after {
+.card-guest-upload-heading-arrow {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  flex: 0 0 24px;
+  height: 24px;
+  margin-inline-start: auto;
+  margin-inline-end: 3px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface2);
+  color: var(--text);
+}
+.card-guest-upload-heading-arrow::before {
   content: "";
   width: 6px;
   height: 6px;
-  margin-inline-start: auto;
   border: solid currentColor;
   border-width: 0 1px 1px 0;
   transform: rotate(-45deg);
 }
-.card-guest-upload-details[open] > .card-guest-upload-heading::after { transform: rotate(45deg); }
-.card-guest-upload-row { align-items: center; }
-.card-guest-upload-row > span { overflow-wrap: anywhere; }
+.card-guest-upload-details[open] > .card-guest-upload-heading .card-guest-upload-heading-arrow::before {
+  transform: translateY(-1px) rotate(45deg);
+}
+.card-guest-upload-heading:hover .card-guest-upload-heading-arrow,
+.card-guest-upload-heading:focus-visible .card-guest-upload-heading-arrow { border-color: var(--accent); }
+.card-guest-upload-row { align-items: center; font-size: 13px; }
+.card-guest-upload-identical { color: var(--text-dim); font-size: 12px; }
+.card-guest-upload-item-name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.card-guest-upload-item-icon { flex: 0 0 24px; width: 24px; height: 24px; object-fit: contain; }
+.card-guest-upload-item-text { min-width: 0; }
+.card-guest-upload-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-block-start: 4px; }
+.card-guest-upload-item-text .card-guest-upload-tags > span {
+  box-sizing: border-box;
+  width: auto;
+  max-width: 100%;
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  background: var(--surface2);
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 600;
+}
+.card-guest-upload-row-actions { display: grid; justify-items: end; gap: 6px; min-width: 0; }
+.card-guest-upload-row-switch { display: inline-flex; flex-direction: row-reverse; gap: 6px; cursor: pointer; }
 .card-guest-upload-options {
   display: inline-flex;
   width: fit-content;
@@ -137,4 +172,219 @@
 .card-guest-upload-options button:first-child { border-start-start-radius: 5px; border-end-start-radius: 5px; }
 .card-guest-upload-options button:last-child { border-start-end-radius: 5px; border-end-end-radius: 5px; }
 .card-guest-upload-options button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
-.card-guest-upload-options button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; z-index: 1; }
+.card-guest-upload-options button[data-upload-choice="skip"][aria-pressed="true"] { --upload-choice-color: #475569; }
+.card-guest-upload-options button[data-upload-choice][aria-pressed="true"] { background: var(--upload-choice-color, var(--accent)); }
+.card-guest-upload-options button[data-upload-choice="skip"][aria-pressed="true"] { color: #f1f5f9; }
+.card-guest-upload-options button:focus-visible { outline: 2px solid var(--upload-choice-color, var(--accent)); outline-offset: 2px; z-index: 1; }
+
+.card-guest-upload-local { display: grid; gap: 4px; margin-block: 12px; }
+.card-guest-upload-local small {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface2);
+  color: var(--text-dim);
+  font-size: inherit;
+}
+.card-guest-upload-cloud-only:not([hidden]) {
+  display: block;
+  margin-block-start: 6px;
+  color: var(--text);
+}
+.card-guest-upload-count[data-cloud-only-count] { background: #1769a6; }
+.card-guest-upload-info-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 16px;
+  box-sizing: border-box;
+  height: 16px;
+  margin-block-start: 1px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: var(--accent);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.card-guest-upload-sidebar-toggle { display: none; }
+.card-guest-upload-overview {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (min-width: 1100px) {
+  .card-guest-upload-panel.app-dialog-panel-medium {
+    width: calc(100vw - 32px);
+    max-width: 1160px;
+    height: min(88dvh, 820px);
+    overflow: hidden;
+  }
+  .card-guest-upload-panel.is-list-collapsed { max-width: 720px; }
+  .card-guest-upload-details[open] > .card-guest-upload-heading .card-guest-upload-heading-arrow::before {
+    width: 0;
+    height: 0;
+    border: 0;
+    border-block: 4px solid transparent;
+    border-inline-end: 5px solid currentColor;
+    transform: none;
+  }
+  .card-guest-upload-panel > .app-modal-header { flex-shrink: 0; }
+  .card-guest-upload-body.app-dialog-body {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 18px;
+    overflow: hidden;
+  }
+  .is-list-collapsed > .card-guest-upload-body {
+    grid-template-columns: minmax(0, 1fr) 10px;
+    gap: 12px;
+  }
+  .card-guest-upload-sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .is-list-collapsed .card-guest-upload-details { display: none; }
+  .is-list-collapsed .card-guest-upload-sidebar-toggle {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface2);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
+  .card-guest-upload-sidebar-toggle::before {
+    content: "";
+    border-block: 4px solid transparent;
+    border-left: 4px solid currentColor;
+  }
+  .card-guest-upload-sidebar-toggle:hover { border-color: var(--accent); }
+  .card-guest-upload-sidebar-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+  .card-guest-upload-overview,
+  .card-guest-upload-details {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .card-guest-upload-overview { gap: 0; }
+  .card-guest-upload-flow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding-inline: 0;
+  }
+  .card-guest-upload-details {
+    border-inline-start: 1px solid var(--border);
+    padding-inline-start: 16px;
+  }
+}
+
+@media (max-width: 480px), (min-width: 1100px) {
+  .card-guest-upload-flow { --upload-route-inset: 12px; --upload-route-width: 14px; }
+  .card-guest-upload-sources {
+    padding-inline-end: calc(var(--upload-route-inset) + var(--upload-route-width));
+  }
+  .card-guest-upload-sources > .card-guest-upload-source { position: relative; }
+  .card-guest-upload-sources > .card-guest-upload-source::after,
+  .card-guest-upload-sources > .card-guest-upload-source:last-child::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: calc(100% + 1px);
+    box-sizing: border-box;
+    width: var(--upload-route-width);
+    pointer-events: none;
+  }
+  .card-guest-upload-sources > .card-guest-upload-source:first-child::after,
+  .card-guest-upload-sources > .card-guest-upload-source:last-child::before { opacity: .38; }
+  .card-guest-upload-sources > .card-guest-upload-source:first-child::after {
+    inset-block: 50% -5px;
+    border-block-start: 2px dashed var(--upload-comparison-line);
+    border-inline-end: 2px dashed var(--upload-comparison-line);
+  }
+  .card-guest-upload-sources > .card-guest-upload-source:last-child::before {
+    inset-block: -1px 50%;
+    border-inline-end: 2px dashed var(--upload-comparison-line);
+  }
+  .card-guest-upload-sources > .card-guest-upload-source:last-child::after {
+    inset-block: 50% -5px;
+    border-block-start: 2px solid var(--accent);
+    border-inline-end: 2px solid var(--accent);
+  }
+  .card-guest-upload-flow.is-inactive .card-guest-upload-sources > .card-guest-upload-source:last-child::after { opacity: .35; }
+  .card-guest-upload-connector { height: 22px; }
+  .card-guest-upload-connector::before,
+  .card-guest-upload-connector::after { display: none; }
+  .card-guest-upload-connector > span {
+    inset: 0 var(--upload-route-inset) 0 auto;
+    border-block-start: 0;
+    border-inline-end: 2px solid currentColor;
+  }
+  .card-guest-upload-connector > span::after {
+    inset: auto -6px 1px auto;
+    transform: rotate(135deg);
+  }
+}
+
+.card-guest-upload-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border-block-start: 1px solid var(--border);
+  background: var(--surface2);
+  font-size: 12px;
+}
+.card-guest-upload-column-actions,
+.card-guest-upload-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.card-guest-upload-bulk button {
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.card-guest-upload-bulk button:disabled { opacity: .5; cursor: default; }
+.card-guest-upload-bulk button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+@media (min-width: 660px) {
+  .card-guest-upload-columns,
+  .card-guest-upload-row { grid-template-columns: minmax(0, 1fr) minmax(0, 38%); }
+  .card-guest-upload-columns.has-local-copy,
+  .has-local-copy > .card-guest-upload-row { grid-template-columns: minmax(0, 1fr) minmax(0, 38%) minmax(104px, 22%); }
+  .card-guest-upload-columns { display: grid; }
+  .card-guest-upload-column-actions { display: grid; justify-items: start; }
+  .card-guest-upload-row-actions { display: contents; }
+  .card-guest-upload-row .card-guest-upload-options { flex-wrap: wrap; }
+}
+@media (min-width: 1100px) {
+  .card-guest-upload-columns {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+  }
+}
+
+
+@media (min-width: 1100px) and (prefers-reduced-motion: no-preference) {
+  .card-guest-upload-panel.app-dialog-panel-medium { transition: max-width 220ms ease; }
+}

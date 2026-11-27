@@ -330,13 +330,17 @@ registerPlugin('card-import', {
       let overwrittenCount = 0;
       let skippedCount = 0;
 
-      importPendingData.forEach((item, idx) => {
+      importPendingData.forEach((source, idx) => {
+        const { _cardShareId, ...item } = source;
+        item.itemlist = item.itemlist.map(group => ({ ...group, item: group.item.map(({ _cardShareItemId, ...value }) => value) }));
         const key = item.title + '|' + item.type;
         const existIdx = existingMap[key] !== undefined ? existingMap[key]
           : (item.id != null && existingIdMap[String(item.id)] !== undefined ? existingIdMap[String(item.id)] : undefined);
 
         if (existIdx !== undefined) {
           if (dupActions[idx] === 'overwrite') {
+            const shareId = data[existIdx]._cardShareId;
+            if (shareId) item._cardShareId = shareId;
             data[existIdx] = item;
             overwrittenCount++;
           } else {

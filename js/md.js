@@ -82,6 +82,7 @@
       id, icon, title, subtitle, dataUrl, dataKey,
       dialogClass, contentClass, sectionClass = 'global-about-section',
       headingClass = '',
+      niceScroll = false,
       searchLabel = '搜尋說明', placeholder = searchLabel,
       parse = splitByHeading
     } = options;
@@ -137,6 +138,7 @@
     const status = body.querySelector('.md-load-status');
     let sections = [];
     let tocItems = [];
+    let tocGroups = [];
     let loading = null;
     const search = dialog.querySelector('.md-search input');
     const resultCount = dialog.querySelector('.md-search-count');
@@ -145,15 +147,15 @@
     search.placeholder = placeholder;
     let tocSelection = null;
 
-    function createTocItem(section, label) {
+    function createTocItem(section, label, target = section) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'global-about-toc-item';
       button.textContent = label;
       button.addEventListener('click', () => {
-        const top = body.scrollTop + section.getBoundingClientRect().top - body.getBoundingClientRect().top;
+        const top = body.scrollTop + target.getBoundingClientRect().top - body.getBoundingClientRect().top;
         body.scrollTo({ top, behavior: 'instant' });
-        tocSelection = { section, top: body.scrollTop };
+        tocSelection = { section, target, top: body.scrollTop };
         body.focus({ preventScroll: true });
         updateActive();
       });
@@ -161,25 +163,47 @@
     }
 
     let frame = 0;
+    let activeTocButton = null;
     function updateActive() {
       frame = 0;
       const visible = sections.filter(section => !section.hidden);
       const { scrollTop, scrollHeight, clientHeight } = body;
+      const atBottom = scrollTop > 5 && scrollHeight - scrollTop - clientHeight <= 5;
       const line = body.getBoundingClientRect().top + clientHeight * 0.25;
       if (tocSelection && (tocSelection.section.hidden || Math.abs(scrollTop - tocSelection.top) >= 1)) {
         tocSelection = null;
       }
       let active = tocSelection?.section || visible[0];
       if (!tocSelection && scrollTop > 5) {
-        if (scrollHeight - scrollTop - clientHeight <= 5) active = visible.at(-1);
+        if (atBottom) active = visible.at(-1);
         else active = visible.findLast(section => section.getBoundingClientRect().top <= line) || active;
       }
+      let nextTocButton = null;
       tocItems.forEach((button, index) => {
         const selected = sections[index] === active;
+        const children = tocGroups[index]?.children ?? [];
+        const currentChild = selected && (tocSelection
+          ? children.find(child => child.target === tocSelection.target)
+          : atBottom ? children.at(-1) : children.findLast(child => child.target.getBoundingClientRect().top <= line));
+        if (selected) nextTocButton = currentChild?.button ?? button;
         button.classList.toggle('on', selected);
-        if (selected) button.setAttribute('aria-current', 'location');
+        if (selected && !currentChild) button.setAttribute('aria-current', 'location');
         else button.removeAttribute('aria-current');
+        for (const child of children) {
+          child.button.classList.toggle('on', child === currentChild);
+          if (child === currentChild) child.button.setAttribute('aria-current', 'location');
+          else child.button.removeAttribute('aria-current');
+        }
       });
+      if (nextTocButton && nextTocButton !== activeTocButton) {
+        const item = nextTocButton.getBoundingClientRect();
+        const bounds = toc.getBoundingClientRect();
+        const top = bounds.top + toc.clientTop;
+        const bottom = top + toc.clientHeight;
+        if (item.top < top) toc.scrollTop += item.top - top;
+        else if (item.bottom > bottom) toc.scrollTop += item.bottom - bottom;
+      }
+      activeTocButton = nextTocButton;
     }
 
     const expandedBeforeSearch = new Map();
@@ -191,6 +215,7 @@
         const text = (tocItems[index].textContent + ' ' + section.textContent).toLocaleLowerCase();
         const visible = terms.every(term => text.includes(term));
         section.hidden = tocItems[index].hidden = !visible;
+        if (tocGroups[index]) tocGroups[index].element.hidden = !visible;
         if (visible) matches++;
         for (const details of section.querySelectorAll('details')) {
           if (!terms.length) {
@@ -229,12 +254,30 @@
         const renderedToc = renderedSections.map(
           (section, index) => createTocItem(section, documentData.sections[index].title)
         );
+        const renderedGroups = renderedSections.map((section, index) => {
+          if (!documentData.sections[index].tocSubheadings) return null;
+          const group = element('div');
+          group.className = 'global-about-toc-subsections';
+          const children = Array.from(section.querySelectorAll('.about-md > h2'), target => {
+            const button = createTocItem(section, target.textContent, target);
+            group.append(button);
+            return { button, target };
+          });
+          return { element: group, children };
+        });
         if (documentData.title) heading.textContent = documentData.title;
         if (documentData.subtitle) description.textContent = documentData.subtitle;
         article.replaceChildren(...renderedSections);
-        toc.replaceChildren(...renderedToc);
+        toc.replaceChildren(...renderedToc.flatMap((button, index) =>
+          renderedGroups[index] ? [button, renderedGroups[index].element] : [button]
+        ));
         sections = renderedSections;
         tocItems = renderedToc;
+        tocGroups = renderedGroups;
+        if (niceScroll && typeof NiceScroll === 'function') {
+          new NiceScroll(toc);
+          new NiceScroll(body);
+        }
         status.hidden = true;
         search.disabled = false;
         if (dialog.open) filterSections();

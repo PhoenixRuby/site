@@ -2,7 +2,12 @@
 (() => {
   'use strict';
   const KEY = 'site-viewer-thumbnail-settings';
-  const defaults = Object.freeze({ imageThumbnails: true, videoThumbnails: false, thumbnailGap: 12, thumbnailSize: 88, autoOpen: true, diffSyntaxHighlight: true, ...viewerDiffDefaults });
+  const defaults = Object.freeze({ imageThumbnails: true, videoThumbnails: false, thumbnailGap: 12, thumbnailSize: 88, autoOpen: true, diffSyntaxHighlight: true, previewSyntaxHighlight: true, ...viewerPreviewDefaults, ...viewerDiffDefaults });
+  const previewLimitFields = {
+    previewHighlightMaxLines: ['語法高亮行數上限', '單一預覽檔案的行數。'],
+    previewHighlightMaxChars: ['語法高亮字元數上限', '單一預覽檔案的字元數，換行統一後計數。']
+  };
+  const previewLimitKeys = Object.keys(previewLimitFields);
   const diffLimitFields = {
     diffHighlightMaxLines: ['語法高亮行數上限', '新舊兩版合計的行數。'],
     diffHighlightMaxChars: ['語法高亮字元數上限', '每版各自計算，換行統一後計數。'],
@@ -10,6 +15,7 @@
     diffMaxCells: ['逐行比對計算上限', '移除相同的開頭與結尾後，剩餘舊版行數乘以剩餘新版行數。']
   };
   const diffLimitKeys = Object.keys(diffLimitFields);
+  const limitKeys = [...previewLimitKeys, ...diffLimitKeys];
   const read = () => {
     try {
       const saved = JSON.parse(AccountStorage.getItem(KEY) || '{}');
@@ -17,7 +23,8 @@
           ? saved.autoOpen
           : AccountStorage.getItem('site-viewer-auto-open') !== 'false',
         diffSyntaxHighlight: saved.diffSyntaxHighlight !== false,
-        ...Object.fromEntries(diffLimitKeys.map(key => [
+        previewSyntaxHighlight: saved.previewSyntaxHighlight !== false,
+        ...Object.fromEntries(limitKeys.map(key => [
           key, Number.isSafeInteger(saved[key]) && saved[key] > 0 ? saved[key] : defaults[key]
         ])),
         imageThumbnails: saved.imageThumbnails !== false, videoThumbnails: saved.videoThumbnails === true, thumbnailGap: Number.isFinite(Number(saved.thumbnailGap)) ? Math.max(4, Math.min(40, Number(saved.thumbnailGap))) : 12,
@@ -56,7 +63,8 @@
           <div class="viewer-setting-layout">
             <nav class="viewer-setting-nav" aria-label="設定分類">
               <button type="button" class="viewer-setting-nav-item active" aria-current="page" data-setting-page="thumbnails"><svg class="viewer-setting-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="14" height="14" rx="2"/><path d="m10 13 3-3 2 2 2-2 2 3"/><path d="M3 8v11a2 2 0 0 0 2 2h11"/><circle cx="16" cy="7" r="1"/></svg><span>縮圖設定</span></button>
-              <button type="button" class="viewer-setting-nav-item" data-setting-page="data">${resolveIcon('folder')}<span>資料設定</span></button>
+              <button type="button" class="viewer-setting-nav-item" data-setting-page="preview">${resolveIcon('folder')}<span>資料預覽</span></button>
+              <button type="button" class="viewer-setting-nav-item" data-setting-page="data">${resolveIcon('folder')}<span>資料比對</span></button>
             </nav>
             <section class="viewer-setting-content" aria-label="設定內容" tabindex="0">
               <div class="viewer-setting-page" data-setting-panel="thumbnails">
@@ -76,8 +84,19 @@
                   <div class="viewer-setting-spacing-control"><input type="range" name="thumbnailGap" min="4" max="40" step="2" value="12" aria-label="縮圖間距"><output>12px</output><button type="button" class="viewer-setting-reset" data-reset="thumbnailGap" title="恢復預設 12px">↺ 重置</button></div>
                 </div>
               </div>
+              <div class="viewer-setting-page" data-setting-panel="preview">
+                <h2>資料預覽</h2>
+                <div class="viewer-setting-option">
+                  <label><input type="checkbox" name="previewSyntaxHighlight" checked><span class="viewer-setting-option-text"><strong>資料預覽的語法高亮</strong><small>適用於支援的格式。行數與字元數皆須在上限內，超過時顯示純文字。</small></span></label>
+                </div>
+                ${previewLimitKeys.map(key => {
+                  const [label, description] = previewLimitFields[key];
+                  return `<div class="viewer-setting-option"><label><span class="viewer-setting-option-text"><strong>${label}</strong><small>${description}</small></span><input type="number" name="${key}" min="1" max="${Number.MAX_SAFE_INTEGER}" step="1" required></label></div>`;
+                }).join('')}
+                <div class="viewer-setting-option viewer-setting-spacing-control"><button type="button" class="viewer-setting-reset" data-reset-preview-limits>↺ 恢復預覽上限預設值</button></div>
+              </div>
               <div class="viewer-setting-page" data-setting-panel="data">
-                <h2 id="viewer-setting-data-title">資料設定</h2>
+                <h2 id="viewer-setting-data-title">資料比對</h2>
                 <div class="viewer-setting-option">
                   <label><input type="checkbox" name="diffSyntaxHighlight" checked><span class="viewer-setting-option-text"><strong>文字版本比對的語法高亮</strong><small>適用於支援的格式。超過下方高亮上限時，仍會顯示可計算的差異。</small></span></label>
                 </div>
@@ -130,7 +149,7 @@
         });
       }
       settingsContent.addEventListener('scroll', syncNavigation, { passive: true });
-      const controls = Object.fromEntries(['autoOpen', 'imageThumbnails', 'videoThumbnails', 'diffSyntaxHighlight', ...diffLimitKeys].map(k => [k, dialog.querySelector('[name="' + k + '"]')]));
+      const controls = Object.fromEntries(['autoOpen', 'imageThumbnails', 'videoThumbnails', 'diffSyntaxHighlight', 'previewSyntaxHighlight', ...limitKeys].map(k => [k, dialog.querySelector('[name="' + k + '"]')]));
       this.controls = controls;
       const gapInput = dialog.querySelector('[name="thumbnailGap"]');
       const gapOutput = gapInput.nextElementSibling;
@@ -147,7 +166,8 @@
       const currentValue = () => ({
         autoOpen: controls.autoOpen.checked,
         diffSyntaxHighlight: controls.diffSyntaxHighlight.checked,
-        ...Object.fromEntries(diffLimitKeys.map(key => [key, controls[key].valueAsNumber])),
+        previewSyntaxHighlight: controls.previewSyntaxHighlight.checked,
+        ...Object.fromEntries(limitKeys.map(key => [key, controls[key].valueAsNumber])),
         imageThumbnails: controls.imageThumbnails.checked,
         videoThumbnails: controls.videoThumbnails.checked,
         thumbnailGap: Number(gapInput.value),
@@ -167,7 +187,8 @@
         baseline = read();
         controls.autoOpen.checked = baseline.autoOpen;
         controls.diffSyntaxHighlight.checked = baseline.diffSyntaxHighlight;
-        for (const key of diffLimitKeys) controls[key].value = baseline[key];
+        controls.previewSyntaxHighlight.checked = baseline.previewSyntaxHighlight;
+        for (const key of limitKeys) controls[key].value = baseline[key];
         controls.imageThumbnails.checked = baseline.imageThumbnails;
         controls.videoThumbnails.checked = baseline.videoThumbnails;
         sizeInput.value = String(baseline.thumbnailSize);
@@ -184,7 +205,7 @@
         gapOutput.textContent = gapInput.value + 'px';
         syncEdited();
       });
-      dialog.querySelectorAll('.viewer-setting-reset').forEach(button => {
+      dialog.querySelectorAll('.viewer-setting-reset[data-reset]').forEach(button => {
         button.addEventListener('click', () => {
           const key = button.dataset.reset;
           const input = key === 'thumbnailSize' ? sizeInput : gapInput;
@@ -194,11 +215,15 @@
           syncEdited();
         });
       });
+      dialog.querySelector('[data-reset-preview-limits]').addEventListener('click', () => {
+        for (const key of previewLimitKeys) controls[key].value = defaults[key];
+        syncEdited();
+      });
       dialog.querySelector('[data-reset-diff-limits]').addEventListener('click', () => {
         for (const key of diffLimitKeys) controls[key].value = defaults[key];
         syncEdited();
       });
-      for (const key of diffLimitKeys) controls[key].addEventListener('input', syncEdited);
+      for (const key of limitKeys) controls[key].addEventListener('input', syncEdited);
       dialog.addEventListener('change', event => {
         if (event.target.matches('input[type="checkbox"], input[type="range"]')) syncEdited();
       });
@@ -217,7 +242,7 @@
       });
       dialog.querySelector('form').addEventListener('submit', event => event.preventDefault());
       apply.addEventListener('click', () => {
-        for (const key of diffLimitKeys) {
+        for (const key of limitKeys) {
           if (!controls[key].reportValidity()) return;
         }
         const value = currentValue();

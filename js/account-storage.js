@@ -41,6 +41,71 @@ const AccountStorage = (() => {
   }
 
   let active;
+  let vaultDatabase;
+
+  function openVaultDatabase() {
+    return vaultDatabase ??= new Promise((resolve, reject) => {
+      const request = indexedDB.open('site-account-storage', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('vaults');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const database = request.result;
+        database.onversionchange = () => {
+          database.close();
+          vaultDatabase = undefined;
+        };
+        resolve(database);
+      };
+    }).catch(error => {
+      vaultDatabase = undefined;
+      throw error;
+    });
+  }
+
+  async function readSavedEnvelope(storageKey) {
+    const database = await openVaultDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction('vaults', 'readonly');
+      const request = transaction.objectStore('vaults').get(storageKey);
+      transaction.onabort = () => reject(transaction.error ?? new Error('無法讀取本機帳號資料。'));
+      request.onsuccess = () => {
+        try {
+          resolve(request.result ?? localStorage.getItem(storageKey));
+        } catch (error) { reject(error); }
+      };
+    });
+  }
+
+  async function writeSavedEnvelope(vault, expected, envelope, validate) {
+    const database = await openVaultDatabase();
+    await new Promise((resolve, reject) => {
+      const transaction = database.transaction('vaults', 'readwrite');
+      const store = transaction.objectStore('vaults');
+      const request = store.get(vault.storageKey);
+      let legacy = null;
+      let failure;
+      transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('本機帳號資料儲存未完成。'));
+      transaction.oncomplete = () => {
+        // Remove the old copy only after the IndexedDB transaction commits.
+        if (legacy !== null) {
+          try {
+            if (localStorage.getItem(vault.storageKey) === legacy) localStorage.removeItem(vault.storageKey);
+          } catch (error) { console.warn('舊版帳號儲存資料清理未完成', error); }
+        }
+        resolve();
+      };
+      request.onsuccess = () => {
+        try {
+          if (request.result === undefined) legacy = localStorage.getItem(vault.storageKey);
+          validate(request.result ?? legacy, expected);
+          store.put(envelope, vault.storageKey);
+        } catch (error) {
+          failure = error;
+          transaction.abort();
+        }
+      };
+    });
+  }
 
   function encode(bytes) {
     let binary = '';
@@ -90,7 +155,7 @@ const AccountStorage = (() => {
   async function unlock(accountId, key) {
     const storageKey = prefix + accountId;
     const additionalData = encoder.encode(storageKey);
-    const saved = localStorage.getItem(storageKey);
+    const saved = await readSavedEnvelope(storageKey);
     const entries = saved ? await readEnvelope(saved, key, additionalData) : [];
     localStorage.setItem(lockedFlag, 'true');
     active = { storageKey, additionalData, key, saved, values: new Map(entries), queue: Promise.resolve(), pending: 0 };
@@ -110,10 +175,9 @@ const AccountStorage = (() => {
     const snapshot = JSON.stringify([...vault.values]);
     const write = async () => {
       const envelope = await seal(vault, snapshot);
-      if (localStorage.getItem(vault.storageKey) !== vault.saved) {
-        throw new Error('另一個分頁已更新帳號資料，請重新整理後再儲存。');
-      }
-      localStorage.setItem(vault.storageKey, envelope);
+      await writeSavedEnvelope(vault, vault.saved, envelope, (current, expected) => {
+        if (current !== expected) throw new Error('另一個分頁已更新帳號資料，請重新整理後再儲存。');
+      });
       vault.saved = envelope;
       window.dispatchEvent(new Event('site-data-saved'));
     };
@@ -331,11 +395,11 @@ const AccountStorage = (() => {
       async applyValues(values) {
         const write = async () => {
           const envelope = await seal(vault, JSON.stringify([...values]));
-          if (vault !== active || vault.pending || vault.saved !== localEnvelope ||
-              localStorage.getItem(vault.storageKey) !== localEnvelope) {
-            throw new Error('本機版本已更新，請重新比較。');
-          }
-          localStorage.setItem(vault.storageKey, envelope);
+          await writeSavedEnvelope(vault, localEnvelope, envelope, (current, expected) => {
+            if (vault !== active || vault.pending || vault.saved !== expected || current !== expected) {
+              throw new Error('本機版本已更新，請重新比較。');
+            }
+          });
           vault.saved = envelope;
           vault.values = values;
         };
@@ -356,6 +420,19 @@ const AccountStorage = (() => {
     isLocked,
     isActive: () => !!active,
     localScope: () => active?.storageKey,
+    localItemCount(category) {
+      const index = backupCategories.indexOf(category);
+      return active && index >= 0 ? countItems(active.values)[index] : 0;
+    },
+    guestItemCount(category) {
+      const index = backupCategories.indexOf(category);
+      if (index < 0) return 0;
+      let total = 0;
+      for (const [key, raw] of this.legacyEntries()) {
+        total += countItems(new Map([[key, raw]]))[index];
+      }
+      return total;
+    },
     async sealViewerText(value, scope) {
       const vault = active;
       if (!vault || vault.storageKey !== scope) throw new Error('Viewer 帳號已切換。');
@@ -370,12 +447,13 @@ const AccountStorage = (() => {
     async snapshot() {
       const vault = active;
       if (!vault) return null;
-      let queue;
+      let queue, saved;
       do {
         queue = vault.queue;
         await queue;
+        saved = await readSavedEnvelope(vault.storageKey);
       } while (queue !== vault.queue);
-      if (vault !== active || localStorage.getItem(vault.storageKey) !== vault.saved) {
+      if (vault !== active || saved !== vault.saved) {
         throw new Error('本機資料已變更，請重新整理。');
       }
       return vault.saved ? {
@@ -469,6 +547,41 @@ const AccountStorage = (() => {
         }
       };
     },
+    async readSentCardShares(envelope) {
+      const vault = active;
+      if (!vault) throw new Error('請先登入。');
+      const values = new Map(envelope ? await readEnvelope(envelope, vault.key, vault.additionalData) : []);
+      if (active !== vault) throw new Error('登入帳號已變更。');
+      return JSON.parse(values.get('card_share_registry_v1') ?? '{}').sent ?? [];
+    },
+    async prepareSharedCardUpload(envelope, cardId) {
+      const vault = active;
+      if (!vault) throw new Error('請先登入。');
+      const values = new Map(envelope ? await readEnvelope(envelope, vault.key, vault.additionalData) : []);
+      if (active !== vault) throw new Error('登入帳號已變更。');
+      const shareKey = 'card_share_registry_v1';
+      const local = JSON.parse(vault.values.get(shareKey) ?? '{}');
+      const card = JSON.parse(vault.values.get('site_data') ?? '[]').find(item => item._cardShareId === cardId);
+      const sent = (local.sent ?? []).filter(entry => entry.cardId === cardId);
+      if (!card || !sent.some(entry => entry.permissionId && !entry.revoked)) throw new Error('找不到已分享的本機卡片。');
+      const cloudCards = JSON.parse(values.get('site_data') ?? '[]');
+      const index = cloudCards.findIndex(item => item._cardShareId === cardId);
+      const duplicateId = cloudCards.some((item, position) => position !== index && card.id != null && item.id === card.id);
+      if (index < 0 && duplicateId) throw new Error('雲端有相同 ID 的卡片，請先完成卡片的同步比對。');
+      if (index >= 0) cloudCards[index] = card;
+      else {
+        cloudCards.push(card);
+        const order = new Set(JSON.parse(values.get('card_order') ?? '[]'));
+        order.add(cloudCards.length);
+        values.set('card_order', JSON.stringify([...order]));
+      }
+      const cloud = JSON.parse(values.get(shareKey) ?? '{}');
+      const byFile = new Map((cloud.sent ?? []).map(entry => [entry.fileId, entry]));
+      for (const entry of sent) byFile.set(entry.fileId, entry);
+      values.set(shareKey, JSON.stringify({ ...cloud, sent: [...byFile.values()], received: cloud.received ?? [] }));
+      values.set('site_data', JSON.stringify(cloudCards));
+      return { envelope: await seal(vault, JSON.stringify([...values])) };
+    },
     async prepareGuestCardUpload(envelope, incoming) {
       const vault = active;
       if (!vault) throw new Error('請先登入。');
@@ -559,17 +672,17 @@ const AccountStorage = (() => {
       if (!vault) throw new Error('請先登入。');
       const entries = await readEnvelope(envelope, vault.key, vault.additionalData);
       await vault.queue;
-      const replace = () => {
-        if (vault !== active || vault.pending || vault.saved !== expected ||
-            localStorage.getItem(vault.storageKey) !== expected) {
-          throw new Error('本機資料已變更，請重新比較。');
-        }
-        localStorage.setItem(vault.storageKey, envelope);
+      const replace = async () => {
+        await writeSavedEnvelope(vault, expected, envelope, (current, previous) => {
+          if (vault !== active || vault.pending || vault.saved !== previous || current !== previous) {
+            throw new Error('本機資料已變更，請重新比較。');
+          }
+        });
         vault.saved = envelope;
         vault.values = new Map(entries);
       };
       if (navigator.locks) await navigator.locks.request(vault.storageKey, replace);
-      else replace();
+      else await replace();
     },
     legacyEntries() {
       return Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
@@ -617,10 +730,11 @@ const AccountStorage = (() => {
           }
           const values = new Map([...vault.values, ...entries]);
           const envelope = await seal(vault, JSON.stringify([...values]));
-          if (vault !== active || vault.pending || vault.saved !== saved || localStorage.getItem(vault.storageKey) !== saved) {
-            throw new Error('本機資料已變更，請重新整理後再儲存。');
-          }
-          localStorage.setItem(vault.storageKey, envelope);
+          await writeSavedEnvelope(vault, saved, envelope, (current, previous) => {
+            if (vault !== active || vault.pending || vault.saved !== previous || current !== previous) {
+              throw new Error('本機資料已變更，請重新整理後再儲存。');
+            }
+          });
           vault.saved = envelope;
           vault.values = values;
         };

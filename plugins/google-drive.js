@@ -3,6 +3,8 @@
 
   const clientId = '1062340533807-b30ifcpd1eav04e7od54qkg16h9i983e.apps.googleusercontent.com';
   const scope = 'https://www.googleapis.com/auth/drive.appdata';
+  const pickerApiKey = 'AIzaSyBX6IXKSLpKi8bueYfdHdLcyy9RHwVWYR8'; // Google Picker API browser key for this OAuth project.
+  const shareScope = 'https://www.googleapis.com/auth/drive.file';
   const keyFile = 'site-encryption-key-v1';
   const backupFile = 'site-data-backup-v1';
   const backupIndexFile = 'site-data-backup-index-v2';
@@ -23,13 +25,59 @@
     icon: signedOutIcon,
     label: '登入 Google Drive',
     toolbarPosition: 'top',
-    showCount() {
-      if (!session) return 0;
-      return window.plugins[window.viewMode]?.getGuestCount?.() ?? 0;
-    },
+    showCounts: comparisonBadges,
     open() { requestLogin(); },
+    getShareAccount() { return session?.user.permissionId; },
+    getShareClient() {
+      const account = session;
+      const auth = account?.authorization;
+      if (!auth?.canShareFiles || auth.expiresAt <= Date.now()) return null;
+      const localScope = AccountStorage.localScope();
+      return {
+        assertAccount() {
+          if (session !== account || AccountStorage.localScope() !== localScope) throw new Error('Google 帳號已切換。');
+        },
+        request(path, options) {
+          this.assertAccount();
+          return driveRequest(auth.token, path, options);
+        },
+        async readSentCardShares() {
+          this.assertAccount();
+          const { envelope } = await readCardBackup(auth.token, { update() {} });
+          this.assertAccount();
+          return AccountStorage.readSentCardShares(envelope);
+        },
+        async syncSharedCard(cardId) {
+          this.assertAccount();
+          if (syncing || pending) throw new Error('Google Drive 正在處理其他操作，請稍後再試。');
+          syncing = true;
+          const progress = showTransferProgress('正在同步卡片與分享紀錄…');
+          try {
+            const { remote, index, envelope } = await readCardBackup(auth.token, progress);
+            this.assertAccount();
+            const next = await AccountStorage.prepareSharedCardUpload(envelope, cardId);
+            this.assertAccount();
+            const result = await publishCategoryBackup(auth.token, next, remote, progress,
+              { index, categoryOnly: 'card', preserveLegacyModules: true });
+            if (!result?.id) throw new Error('Google Drive 未回傳備份識別碼。');
+            this.assertAccount();
+          } finally {
+            progress.close();
+            syncing = false;
+          }
+        },
+        pickFile() { return pickSharedCard(auth.token); }
+      };
+    },
+    authorizeShares(action) {
+      if (!session) {
+        showToast('請先登入 Google Drive。');
+        return;
+      }
+      requestLogin(session.user, action, true);
+    },
     uploadGuestCards,
-    uploadGuestBookmarks(entries) { return uploadGuestCards(entries, 'bookmark'); },
+    uploadGuestBookmarks(entries, saveToLocal) { return uploadGuestCards(entries, 'bookmark', saveToLocal); },
     uploadGuestItems(entries, category) { return uploadGuestCards(entries, category); },
     load() {
       window.addEventListener('site-data-ready', () => {
@@ -49,7 +97,59 @@
     }
   };
 
-  function requestLogin(account, action) {
+  let pickerLoad;
+
+  async function pickSharedCard(token) {
+    const key = window.siteGoogleDrivePickerApiKey || pickerApiKey;
+    if (!key) throw new Error('站台尚未設定 Google Picker API 金鑰。');
+    pickerLoad ??= new Promise((resolve, reject) => {
+      const load = () => window.gapi.load('picker', {
+        callback: resolve,
+        onerror: () => reject(new Error('無法載入 Google Picker。')),
+        timeout: 15000,
+        ontimeout: () => reject(new Error('Google Picker 載入逾時。'))
+      });
+      if (window.gapi) { load(); return; }
+      const script = document.createElement('script');
+      script.src = 'https://apis.google.com/js/api.js';
+      script.onload = load;
+      script.onerror = () => {
+        script.remove();
+        reject(new Error('無法載入 Google Picker。'));
+      };
+      document.head.append(script);
+    }).catch(error => {
+      pickerLoad = undefined;
+      throw error;
+    });
+    await pickerLoad;
+    const picker = google.picker;
+    return new Promise(resolve => {
+      const view = new picker.DocsView(picker.ViewId.DOCS)
+        .setOwnedByMe(false)
+        .setMode(picker.DocsViewMode.LIST)
+        .setMimeTypes('application/json');
+      new picker.PickerBuilder()
+        .setAppId(clientId.split('-')[0])
+        .setDeveloperKey(key)
+        .setOAuthToken(token)
+        .setOrigin(location.origin)
+        .setLocale('zh-TW')
+        .setTitle('選擇卡片分享檔')
+        .setSize(760, 480)
+        .addView(view)
+        .setCallback(result => {
+          if (result.action === picker.Action.PICKED) {
+            const file = result.docs?.[0];
+            resolve(file?.id ? { id: file.id, name: file.name } : null);
+          }
+          if (result.action === picker.Action.CANCEL) resolve(null);
+        })
+        .build().setVisible(true);
+    });
+  }
+
+  function requestLogin(account, action, share = false) {
       if (pending || syncing) return;
       if (!tokenClient) {
         showToast(loadError ? '無法載入 Google 登入，請重新整理頁面。' : 'Google 登入載入中，請稍後再試。');
@@ -58,9 +158,11 @@
       pending = true;
       reconnectAccount = account && { account, action };
       try {
-        tokenClient.requestAccessToken(account?.emailAddress
-          ? { prompt: '', login_hint: account.emailAddress }
-          : { prompt: 'select_account' });
+        const options = account?.emailAddress
+        ? { prompt: '', login_hint: account.emailAddress }
+        : { prompt: 'select_account' };
+      if (!account || share || session?.authorization?.canShareFiles) options.scope = scope + ' ' + shareScope;
+      tokenClient.requestAccessToken(options);
       } catch {
         pending = false;
         reconnectAccount = undefined;
@@ -77,7 +179,7 @@
         tokenClient = google.accounts.oauth2.initTokenClient({
           client_id: clientId,
           scope,
-          include_granted_scopes: false,
+          include_granted_scopes: true,
           callback: connect,
           error_callback: ({ type } = {}) => {
             pending = false;
@@ -135,7 +237,7 @@
       error.status = result.status;
       throw error;
     }
-    return result.json();
+    return result.status === 204 ? null : result.json();
   }
 
   function transferRequest(token, path, progress, options = {}) {
@@ -181,6 +283,16 @@
     phase(initialPhase);
     document.body.append(panel);
     return { phase, update: value => { bar.value = value; }, close: () => panel.remove() };
+  }
+
+  async function readCardBackup(token, progress) {
+    const remote = await latestBackup(token);
+    if (!remote) return { remote, envelope: null };
+    if (remote.name !== backupIndexFile) {
+      return { remote, envelope: await readBackupEnvelope(token, remote, progress) };
+    }
+    const index = await readBackupIndex(token, remote, progress);
+    return { remote, index, envelope: await readBackupObject(token, index.packages.card, progress) };
   }
 
   async function latestBackup(token) {
@@ -295,7 +407,7 @@
     return uploadBackupObject(token, backupIndexFile, envelope, properties, progress);
   }
 
-  function chooseGuestCardUpload(plan, local, remote, category = 'card') {
+  function chooseGuestCardUpload(plan, local, remote, category, canSaveLocal) {
     const config = { card: ['卡片', '張', 'card', 0], bookmark: ['書籤', '筆', 'bookmark', 1],
       image: ['圖片母片', '筆', 'img', 2], qr: ['QR Code', '筆', 'qr', 3], network: ['請求', '筆', 'network', 4], viewer: ['資料夾快照', '筆', 'folder', 5] }[category];
     const [noun, unit, icon, countIndex] = config;
@@ -304,7 +416,7 @@
       dialog.className = 'app-dialog';
       dialog.setAttribute('aria-labelledby', 'guestDriveUploadTitle');
       dialog.innerHTML = `
-        <section class="app-dialog-panel-medium">
+        <section class="app-dialog-panel-medium card-guest-upload-panel">
           <header class="app-modal-header">
             <span class="app-modal-header-icon" aria-hidden="true">${resolveIcon('import')}</span>
             <div class="app-modal-header-info">
@@ -312,57 +424,79 @@
             </div>
             <button type="button" class="app-modal-header-close" aria-label="關閉">✕</button>
           </header>
-          <div class="app-dialog-body">
-            <div class="card-guest-upload-flow">
-              <div class="card-guest-upload-sources">
-                <div class="card-guest-upload-source">
-                  <span class="google-drive-backup-icon" aria-hidden="true">${resolveIcon('computer')}</span>
+          <div class="app-dialog-body card-guest-upload-body">
+            <div class="card-guest-upload-overview">
+              <div class="card-guest-upload-flow">
+                <div class="card-guest-upload-sources">
+                  <div class="card-guest-upload-source">
+                    <span class="google-drive-backup-icon" aria-hidden="true">${resolveIcon('computer')}</span>
+                    <div class="google-drive-backup-info">
+                      <strong>本機帳號（供比對）</strong>
+                      <div class="card-guest-upload-summary">
+                        <div><strong class="card-guest-upload-count" data-local-count></strong> ${unit}${noun}</div>
+                        <div data-local-date></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="card-guest-upload-source">
+                    <span class="google-drive-backup-icon" aria-hidden="true">${resolveIcon(icon)}</span>
+                    <div class="google-drive-backup-info">
+                      <strong>本次訪客${noun}</strong>
+                      <div class="card-guest-upload-summary"><strong class="card-guest-upload-count" data-guest-count></strong> ${unit}${noun}</div>
+                    </div>
+                  </div>
+                </div>
+                <span class="card-guest-upload-connector" aria-hidden="true"><span></span></span>
+                <div class="card-guest-upload-source card-guest-upload-destination">
+                  <span class="google-drive-backup-icon" aria-hidden="true">${resolveIcon('cloudOutline')}</span>
                   <div class="google-drive-backup-info">
-                    <strong>本機帳號（供比對）</strong>
+                    <strong>Google Drive</strong>
                     <div class="card-guest-upload-summary">
-                      <div><strong class="card-guest-upload-count" data-local-count></strong> ${unit}${noun}</div>
-                      <div data-local-date></div>
+                      <div class="card-guest-upload-cloud-counts">
+                        <span>目前 <strong class="card-guest-upload-count" data-cloud-current></strong> ${unit}</span>
+                        <span aria-hidden="true">→</span>
+                        <span>預計 <strong class="card-guest-upload-count" data-cloud-projected></strong> ${unit}</span>
+                      </div>
+                      <div data-summary-cloud-date></div>
                     </div>
                   </div>
                 </div>
-                <div class="card-guest-upload-source">
-                  <span class="google-drive-backup-icon" aria-hidden="true">${resolveIcon(icon)}</span>
-                  <div class="google-drive-backup-info">
-                    <strong>本次訪客${noun}</strong>
-                    <div class="card-guest-upload-summary"><strong class="card-guest-upload-count" data-guest-count></strong> ${unit}${noun}</div>
-                  </div>
-                </div>
               </div>
-              <span class="card-guest-upload-connector" aria-hidden="true"><span></span></span>
-              <div class="card-guest-upload-source card-guest-upload-destination">
-                <span class="google-drive-backup-icon" aria-hidden="true">${resolveIcon('cloudOutline')}</span>
-                <div class="google-drive-backup-info">
-                  <strong>Google Drive</strong>
-                  <div class="card-guest-upload-summary">
-                    <div class="card-guest-upload-cloud-counts">
-                      <span>目前 <strong class="card-guest-upload-count" data-cloud-current></strong> ${unit}</span>
-                      <span aria-hidden="true">→</span>
-                      <span>預計 <strong class="card-guest-upload-count" data-cloud-projected></strong> ${unit}</span>
-                    </div>
-                    <div data-summary-cloud-date></div>
-                  </div>
-                </div>
-              </div>
+              ${canSaveLocal ? '<div class="guest-diff-pin-options card-guest-upload-local"><div>預計在本機儲存 <strong class="card-guest-upload-count" data-local-copy-count>0</strong> 份加密副本</div><small id="guestDriveLocalCopyHelp"><span class="card-guest-upload-info-icon" aria-hidden="true">i</span><span>本機副本會存於此裝置上目前登入的帳號，使用 Google Drive 加密金鑰保護。即使不上傳，也可以只存本機。<span class="card-guest-upload-cloud-only" data-cloud-only-note hidden>有 <strong class="card-guest-upload-count" data-cloud-only-count></strong> 筆只上傳至 Google Drive。這些資料不會新增到本機帳號清單，日後可使用「從 Google Drive 下載還原」帶回。</span></span></small></div>' : ''}
             </div>
-            <details class="card-guest-upload-details">
-              <summary class="card-guest-upload-heading">
-                <span class="google-drive-backup-icon" aria-hidden="true">${resolveIcon(icon)}</span>
-                <span data-guest-upload-heading></span>
-              </summary>
-              <div data-guest-card-choices></div>
-            </details>
+            <div class="card-guest-upload-sidebar">
+              <details class="card-guest-upload-details" id="guestDriveUploadList">
+                <summary class="card-guest-upload-heading">
+                  <span class="google-drive-backup-icon" aria-hidden="true">${resolveIcon(icon)}</span>
+                  <span data-guest-upload-heading></span>
+                  <span class="card-guest-upload-heading-arrow" aria-hidden="true"></span>
+                </summary>
+                <div class="card-guest-upload-list-content">
+                  <div class="card-guest-upload-columns${canSaveLocal ? ' has-local-copy' : ''}">
+                    <strong data-upload-name-heading></strong>
+                    <div class="card-guest-upload-column-actions">
+                      <strong>雲端處理</strong>
+                      <div class="card-guest-upload-bulk" data-cloud-bulk></div>
+                    </div>
+                    ${canSaveLocal ? '<div class="card-guest-upload-column-actions"><strong>本機留副本</strong><div class="card-guest-upload-bulk" data-local-bulk></div></div>' : ''}
+                  </div>
+                  <div data-guest-card-choices${canSaveLocal ? ' class="has-local-copy"' : ''}></div>
+                </div>
+              </details>
+              <button type="button" class="card-guest-upload-sidebar-toggle" aria-controls="guestDriveUploadList" aria-expanded="false" aria-label="展開訪客清單" title="展開訪客清單"></button>
+            </div>
           </div>
           <footer class="app-dialog-footer">
             <button type="button" class="btn-reset" autofocus>取消</button>
             <button type="button" class="btn-confirm">確認上傳選定${noun}</button>
           </footer>
         </section>`;
-      dialog.querySelector('[data-local-count]').textContent = local?.items?.[countIndex] ?? 0;
+      const setCount = (badge, count) => {
+        if (!badge) return;
+        badge.textContent = count;
+        badge.toggleAttribute('data-zero-count', Number(count) === 0);
+      };
+      setCount(dialog.querySelector('[data-local-count]'), local?.items?.[countIndex] ?? 0);
       const localDate = new Date(local?.updatedAt ?? NaN);
       const localDateLabel = dialog.querySelector('[data-local-date]');
       if (Number.isFinite(localDate.getTime())) localDateLabel.textContent = localDate.toLocaleString();
@@ -371,7 +505,7 @@
       const uploadFlow = dialog.querySelector('.card-guest-upload-flow');
       const cloudCurrent = dialog.querySelector('[data-cloud-current]');
       const cloudProjected = dialog.querySelector('[data-cloud-projected]');
-      cloudCurrent.textContent = plan.cloudCardCount;
+      setCount(cloudCurrent, plan.cloudCardCount);
       const cloudDate = new Date(remote?.appProperties?.updatedAt || remote?.createdTime || NaN);
       const cloudTime = Number.isFinite(cloudDate.getTime()) ? cloudDate.toLocaleString() : '';
       const cloudDateLabel = dialog.querySelector('[data-summary-cloud-date]');
@@ -381,71 +515,296 @@
       const container = dialog.querySelector('[data-guest-card-choices]');
       dialog.querySelector('[data-guest-upload-heading]').textContent =
         `本次釘選的訪客${noun}（` + plan.rows.length + '）';
+      const localCopyCount = dialog.querySelector('[data-local-copy-count]');
+      const cloudOnlyNote = dialog.querySelector('[data-cloud-only-note]');
+      const cloudOnlyBadge = dialog.querySelector('[data-cloud-only-count]');
+      const localCopies = new Set(canSaveLocal ? plan.rows.keys() : []);
       const choices = plan.rows.map(({ cloud, identical }) => cloud || identical ? 'skip' : 'add');
+      const countCloudOnly = () => choices.filter((choice, index) =>
+        choice !== 'skip' && !localCopies.has(index)).length;
+      const cloudOnlyMessage = count => `有 ${count} 筆只上傳至 Google Drive。這些資料不會新增到本機帳號清單，日後可使用「從 Google Drive 下載還原」帶回。`;
+      const cloudAdds = [];
+      const cloudClears = [];
+      const localSwitches = [];
+      dialog.querySelector('[data-upload-name-heading]').textContent = noun + '名稱';
+      const createBulkActions = (target, label) => {
+        if (!target) return null;
+        const buttons = ['全選', '全取消'].map(text => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = text;
+          button.setAttribute('aria-label', label + '：' + text);
+          target.append(button);
+          return button;
+        });
+        return { all: buttons[0], clear: buttons[1] };
+      };
+      const cloudBulk = createBulkActions(dialog.querySelector('[data-cloud-bulk]'), '全選範圍為可直接新增的雲端項目');
+      const localBulk = createBulkActions(dialog.querySelector('[data-local-bulk]'), '本機留副本');
+      cloudBulk.all.title = '全選可直接新增的項目，同 ID 的項目需逐筆選擇';
+      cloudBulk.clear.setAttribute('aria-label', '取消所有雲端上傳');
       const updateConfirm = () => {
+        cloudBulk.all.disabled = cloudAdds.every(input => input.checked);
+        cloudBulk.clear.disabled = choices.every(choice => choice === 'skip');
+        if (localBulk) {
+          localBulk.all.disabled = localCopies.size === localSwitches.length;
+          localBulk.clear.disabled = localCopies.size === 0;
+        }
         const uploadCount = choices.filter(choice => choice !== 'skip').length;
-        confirm.disabled = uploadCount === 0;
-        guestCount.textContent = uploadCount;
+        confirm.disabled = uploadCount === 0 && localCopies.size === 0;
+        confirm.textContent = uploadCount === 0 && localCopies.size ? '確認儲存本機副本' :
+          localCopies.size ? '確認上傳並儲存本機副本' :
+          canSaveLocal && uploadCount ? '確認僅上傳至 Google Drive' : `確認上傳選定${noun}`;
+        if (cloudOnlyNote) {
+          const cloudOnly = countCloudOnly();
+          cloudOnlyNote.hidden = cloudOnly === 0;
+          setCount(cloudOnlyBadge, cloudOnly);
+        }
+        setCount(localCopyCount, localCopies.size);
+        setCount(guestCount, uploadCount);
         uploadFlow.classList.toggle('is-inactive', uploadCount === 0);
         const additions = choices.filter(choice => choice === 'add' || choice === 'copy').length;
-        cloudProjected.textContent = plan.cloudCardCount + additions;
+        setCount(cloudProjected, plan.cloudCardCount + additions);
       };
       plan.rows.forEach(({ card, cloud, identical, canReplace }, index) => {
         const row = document.createElement('div');
         row.className = 'google-drive-merge-row card-guest-upload-row';
         const label = document.createElement('span');
         const name = card.title || `未命名${noun}`;
-        label.textContent = name + (identical ? '（雲端已有相同內容）' :
+        label.textContent = name + (identical ? '' :
           cloud ? '（同 ID，雲端：' + (cloud.title || `未命名${noun}`) + '）' : '');
-        row.append(label);
+        const itemName = document.createElement('div');
+        itemName.className = 'card-guest-upload-item-name';
+        if (category === 'card' && typeof card.icon === 'string') {
+          const iconSrc = window.resolveIconSrc?.(card.icon);
+          if (iconSrc) {
+            const thumbnail = document.createElement('img');
+            thumbnail.className = 'card-guest-upload-item-icon';
+            thumbnail.alt = '';
+            thumbnail.loading = 'lazy';
+            thumbnail.addEventListener('error', () => thumbnail.remove(), { once: true });
+            thumbnail.src = iconSrc;
+            itemName.append(thumbnail);
+          }
+        }
+        const itemText = document.createElement('div');
+        itemText.className = 'card-guest-upload-item-text';
+        itemText.append(label);
+        if (category === 'card') {
+          const tags = document.createElement('div');
+          tags.className = 'card-guest-upload-tags';
+          if (typeof card.type === 'string' && card.type.trim()) {
+            const badge = document.createElement('span');
+            badge.dataset.type = card.type;
+            badge.textContent = card.type;
+            tags.append(badge);
+          }
+          const groups = (Array.isArray(card.itemlist) ? card.itemlist : [])
+            .map(group => typeof group?.name === 'string' ? group.name.trim() : '')
+            .filter(Boolean);
+          for (const group of new Set(groups)) {
+            const badge = document.createElement('span');
+            badge.className = 'sort-icon';
+            badge.dataset.area = group;
+            badge.textContent = group;
+            tags.append(badge);
+          }
+          if (tags.childElementCount) itemText.append(tags);
+        }
+        itemName.append(itemText);
+        row.append(itemName);
+        const actions = document.createElement('div');
+        actions.className = 'card-guest-upload-row-actions';
+        const makeSwitch = (text, checked, onChange, description) => {
+          const control = document.createElement('label');
+          control.className = 'guest-diff-pin-options card-guest-upload-row-switch';
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.setAttribute('role', 'switch');
+          input.setAttribute('aria-label', name + '：' + text);
+          if (description) input.setAttribute('aria-describedby', description);
+          input.checked = checked;
+          input.addEventListener('change', () => { onChange(input.checked); updateConfirm(); });
+          control.append(input, text);
+          return control;
+        };
         if (identical) {
           const status = document.createElement('span');
-          status.textContent = '略過';
-          row.append(status);
+          status.className = 'card-guest-upload-identical';
+          status.textContent = '雲端已有相同內容';
+          actions.append(status);
+        } else if (!cloud) {
+          const addSwitch = makeSwitch('加入上傳', choices[index] === 'add', checked => {
+            choices[index] = checked ? 'add' : 'skip';
+          });
+          const input = addSwitch.querySelector('input');
+          cloudAdds.push(input);
+          cloudClears.push(() => { input.checked = false; choices[index] = 'skip'; });
+          actions.append(addSwitch);
         } else {
           const group = document.createElement('div');
           group.className = 'card-guest-upload-options';
           group.setAttribute('role', 'group');
           group.setAttribute('aria-label', name + '的上傳方式');
-          const options = cloud
-            ? [...(canReplace ? [['覆蓋雲端', 'replace']] : []), ['保留兩筆', 'copy']]
-            : [['新增', 'add']];
-          options.push(['略過', 'skip']);
+          const options = [
+            ...(canReplace ? [['覆蓋雲端', 'replace']] : []),
+            ['雲端保留兩筆', 'copy'],
+            ['不上傳', 'skip']
+          ];
           const buttons = options.map(([text, value]) => {
             const button = document.createElement('button');
             button.type = 'button';
             button.textContent = text;
+            button.dataset.uploadChoice = value;
             button.setAttribute('aria-pressed', String(value === choices[index]));
-            button.addEventListener('click', () => {
-              choices[index] = value;
-              buttons.forEach((option, position) => {
-                option.setAttribute('aria-pressed', String(options[position][1] === value));
-              });
-              updateConfirm();
-            });
+            button.addEventListener('click', () => { setCloudChoice(value); updateConfirm(); });
             return button;
           });
+          const setCloudChoice = value => {
+            choices[index] = value;
+            buttons.forEach((option, position) => {
+              option.setAttribute('aria-pressed', String(options[position][1] === value));
+            });
+          };
+          cloudClears.push(() => setCloudChoice('skip'));
           group.append(...buttons);
-          row.append(group);
+          actions.append(group);
         }
+        if (canSaveLocal) {
+          const localSwitch = makeSwitch('本機留副本', localCopies.has(index), checked => {
+            if (checked) localCopies.add(index);
+            else localCopies.delete(index);
+          }, 'guestDriveLocalCopyHelp');
+          localSwitches.push(localSwitch.querySelector('input'));
+          actions.append(localSwitch);
+        }
+        row.append(actions);
         container.append(row);
       });
+      cloudBulk.all.onclick = () => {
+        plan.rows.forEach(({ cloud, identical }, index) => {
+          if (!cloud && !identical) choices[index] = 'add';
+        });
+        cloudAdds.forEach(input => { input.checked = true; });
+        updateConfirm();
+      };
+      cloudBulk.clear.onclick = () => {
+        cloudClears.forEach(clear => clear());
+        updateConfirm();
+      };
+      if (localBulk) {
+        const setAllLocal = checked => {
+          localCopies.clear();
+          localSwitches.forEach((input, index) => {
+            input.checked = checked;
+            if (checked) localCopies.add(index);
+          });
+          updateConfirm();
+        };
+        localBulk.all.onclick = () => setAllLocal(true);
+        localBulk.clear.onclick = () => {
+          const uploads = choices.filter(choice => choice !== 'skip').length;
+          confirmAction({
+            message: '確定關閉所有「本機留副本」？' + (uploads ?
+              cloudOnlyMessage(uploads) : '目前也沒有選擇上傳的項目。'),
+            cancelText: '返回',
+            confirmText: '全取消'
+          }, () => { if (dialog.open) setAllLocal(false); });
+        };
+      }
+      const wideLayout = matchMedia('(min-width: 1100px)');
+      const details = dialog.querySelector('.card-guest-upload-details');
+      const uploadPanel = dialog.querySelector('.card-guest-upload-panel');
+      const listHeading = dialog.querySelector('.card-guest-upload-heading');
+      const sidebarToggle = dialog.querySelector('.card-guest-upload-sidebar-toggle');
+      const listContent = dialog.querySelector('.card-guest-upload-list-content');
+      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      let listExpanded = wideLayout.matches;
+      let listAnimation;
+      const stopListAnimation = () => {
+        listAnimation?.cancel();
+        listAnimation = undefined;
+      };
+      const applyListLayout = () => {
+        uploadPanel.classList.toggle('is-list-collapsed', !listExpanded);
+        details.open = wideLayout.matches || listExpanded;
+      };
+      const changeList = expanded => {
+        if (listExpanded === expanded) return;
+        listExpanded = expanded;
+        const wide = wideLayout.matches;
+        const target = wide ? details : listContent;
+        const currentHeight = !wide && !reducedMotion.matches && typeof target.animate === 'function' && details.open
+          ? listContent.getBoundingClientRect().height : 0;
+        stopListAnimation();
+        const finish = () => {
+          applyListLayout();
+          if (wide) (expanded ? listHeading : sidebarToggle).focus({ preventScroll: true });
+        };
+        if (reducedMotion.matches || typeof target.animate !== 'function') {
+          finish();
+          return;
+        }
+        if (expanded) applyListLayout();
+        const frames = wide
+          ? [{ transform: expanded ? 'translateX(-100%)' : 'translateX(0)' },
+            { transform: expanded ? 'translateX(0)' : 'translateX(-100%)' }]
+          : [{ height: currentHeight + 'px', overflow: 'hidden' },
+            { height: (expanded ? listContent.scrollHeight : 0) + 'px', overflow: 'hidden' }];
+        const animation = target.animate(frames,
+          { duration: 220, easing: expanded ? 'ease-out' : 'ease-in', fill: 'forwards' });
+        listAnimation = animation;
+        animation.finished.then(() => {
+          if (listAnimation !== animation) return;
+          stopListAnimation();
+          finish();
+        }, () => {});
+      };
+      listHeading.onclick = event => {
+        event.preventDefault();
+        changeList(!listExpanded);
+      };
+      sidebarToggle.onclick = () => changeList(true);
+      const syncLayout = () => {
+        stopListAnimation();
+        applyListLayout();
+      };
+      syncLayout();
+      wideLayout.addEventListener('change', syncLayout);
       updateConfirm();
       let result;
       const close = () => ModalManager.closeDialog(dialog);
       dialog.querySelector('.app-modal-header-close').onclick = close;
       dialog.querySelector('.btn-reset').onclick = close;
       confirm.onclick = () => {
-        result = [...choices];
-        close();
+        const submit = () => {
+          if (!dialog.open) return;
+          result = { choices: [...choices], localIndexes: [...localCopies] };
+          close();
+        };
+        const uploadCount = choices.filter(choice => choice !== 'skip').length;
+        if (!uploadCount) { submit(); return; }
+        const cloudOnly = canSaveLocal ? countCloudOnly() : 0;
+        const localSummary = localCopies.size ? `另有 ${localCopies.size} ${unit}${noun}會存為本機加密副本。` : '';
+        confirmAction({
+          message: `確定上傳 ${uploadCount} ${unit}訪客${noun}至 Google Drive？` +
+            localSummary + (cloudOnly ? cloudOnlyMessage(cloudOnly) : ''),
+          cancelText: '返回檢查',
+          confirmText: '確認上傳'
+        }, submit);
       };
-      dialog.addEventListener('close', () => { dialog.remove(); resolve(result); }, { once: true });
+      dialog.addEventListener('close', () => {
+        stopListAnimation();
+        wideLayout.removeEventListener('change', syncLayout);
+        dialog.remove();
+        resolve(result);
+      }, { once: true });
       document.body.append(dialog);
       ModalManager.showDialog(dialog, close);
     });
   }
 
-  async function uploadGuestCards(cards, category = 'card') {
+  async function uploadGuestCards(cards, category = 'card', saveToLocal) {
     const noun = { card: '卡片', bookmark: '書籤', image: '圖片母片', qr: 'QR Code', network: '請求', viewer: '資料夾快照' }[category];
     if (!noun) throw new Error('訪客資料類型不正確。');
     if (!cards.length || !session) return;
@@ -456,7 +815,7 @@
     const account = session;
     const auth = account.authorization;
     if (!auth || auth.expiresAt <= Date.now()) {
-      requestLogin(account.user, () => uploadGuestCards(cards, category));
+      requestLogin(account.user, () => uploadGuestCards(cards, category, saveToLocal));
       return;
     }
     syncing = true;
@@ -484,23 +843,38 @@
         : category === 'card' ? await AccountStorage.prepareGuestCardUpload(envelope, cards)
         : await AccountStorage.prepareGuestListUpload(envelope, cards, category);
       if (session !== account) return;
-      const choices = await chooseGuestCardUpload(plan, local, remote, category);
-      if (!choices || session !== account) return;
+      const decision = await chooseGuestCardUpload(plan, local, remote, category, Boolean(saveToLocal));
+      if (!decision || session !== account) return;
+      const { choices, localIndexes } = decision;
       const upload = async () => {
         if (session !== account) return;
-        if ((await latestBackup(token))?.id !== remote?.id) {
-          throw new Error('雲端版本已更新，請重新比較。');
+        const hasCloudChanges = choices.some(choice => choice !== 'skip');
+        let next;
+        if (hasCloudChanges) {
+          if ((await latestBackup(token))?.id !== remote?.id) {
+            throw new Error('雲端版本已更新，請重新比較。');
+          }
+          next = await plan.build(choices);
         }
-        const next = await plan.build(choices);
-        if (!next || session !== account) return;
-        const progress = showTransferProgress(`正在上傳選定的訪客${noun}…`);
-        try {
-          const uploaded = await publishCategoryBackup(token, next, remote, progress, { index, categoryOnly: category });
-          if (!uploaded.id) throw new Error('Google Drive 未回傳備份識別碼。');
-          if (session === account) showToast(`已上傳選定的訪客${noun}。`);
-        } finally {
-          progress.close();
+        if (session !== account) return;
+        if (next) {
+          const progress = showTransferProgress(`正在上傳選定的訪客${noun}…`);
+          try {
+            const uploaded = await publishCategoryBackup(token, next, remote, progress, { index, categoryOnly: category });
+            if (!uploaded.id) throw new Error('Google Drive 未回傳備份識別碼。');
+          } finally {
+            progress.close();
+          }
         }
+        if (session !== account) return;
+        if (localIndexes.length) {
+          try {
+            await saveToLocal(localIndexes);
+            showToast(next ? `已上傳訪客${noun}，並在本機帳號儲存加密副本。` : `已在本機帳號儲存訪客${noun}的加密副本。`);
+          } catch (error) {
+            showToast((next ? '雲端上傳已完成，本機儲存未完成：' : '本機儲存未完成：') + error.message);
+          }
+        } else if (next) showToast(`已上傳選定的訪客${noun}。`);
       };
       if (navigator.locks) await navigator.locks.request(syncMarker(account), upload);
       else await upload();
@@ -1085,6 +1459,7 @@
     session = undefined;
     plugin.icon = signedOutIcon;
     plugin.label = '登入 Google Drive';
+    delete plugin.tooltip;
     delete plugin.children;
     renderToolbar();
   }
@@ -1365,7 +1740,7 @@
       const { plan, rows } = await prepareGuestReview(review);
       if (session !== currentSession || window.viewMode !== mode) return;
       if (!rows?.some(({ row }) => row.cloud !== undefined)) {
-        showToast('目前模式沒有本機訪客資料可比對。');
+        showToast('沒有待歸檔的訪客項目。');
         return;
       }
       const user = currentSession.user;
@@ -1406,6 +1781,15 @@
     return AccountStorage.backupCategories.includes(category) ? category : undefined;
   }
 
+  function comparisonBadges() {
+    const category = currentBackupCategory();
+    if (!session || !category) return [];
+    return [
+      { source: 'account', label: '本機帳號副本', count: AccountStorage.localItemCount(category) },
+      { source: 'guest', label: '本機訪客原檔', count: AccountStorage.guestItemCount(category) }
+    ];
+  }
+
   function showAccount(user, key, jwk) {
     session = { user, key, jwk, autoSyncDisabled: localStorage.getItem(autoSyncPreference(user)) === 'off' };
     try {
@@ -1416,16 +1800,43 @@
     const name = user.displayName || user.emailAddress || 'Google Drive';
     const identity = user.emailAddress && user.emailAddress !== name ? name + '（' + user.emailAddress + '）' : name;
     plugin.icon = accountIcon(user, name);
-    plugin.label = 'Google Drive（' + identity + '）';
+    plugin.label = name;
+    plugin.tooltip = 'Google Drive（' + identity + '）';
     plugin.children = [
+      { label: '切換 Google 帳號', icon: resolveIcon('user'), open: () => requestLogin() },
       { label: '登出', icon: resolveIcon('logout'), open: signOut },
       { label: '本機金鑰', icon: resolveIcon('key'), open: changeKeyRetention },
       {
-        label: () => window.plugins[window.viewMode]?.guestReview?.label,
-        hidden: () => !window.plugins[window.viewMode]?.guestReview || window.plugins[window.viewMode]?.guestReview?.isAvailable?.() === false,
+        label: '差異比對',
         icon: resolveIcon('compare'),
-        showCount: () => plugin.showCount(),
-        open: () => void importLegacyData()
+        showCounts: comparisonBadges,
+        hidden: () => !currentBackupCategory() && !window.plugins[window.viewMode]?.guestReview,
+        children: [
+          {
+            label: '雲端',
+            showCounts: () => comparisonBadges().filter(badge => badge.source === 'account'),
+            tooltip: '雲端備份 ↔ 本機帳號資料',
+            icon: resolveIcon('cloudOutline'),
+            hidden: () => !currentBackupCategory(),
+            disabled: () => !currentBackupCategory() || pending || syncing,
+            open: () => {
+              const category = currentBackupCategory();
+              if (category) void syncBackup('download', category);
+            }
+          },
+          {
+            label: '本機',
+            tooltip: '本機帳號資料 ↔ 本機訪客原檔',
+            icon: resolveIcon('computer'),
+            hidden: () => !window.plugins[window.viewMode]?.guestReview,
+            showCounts: () => comparisonBadges().filter(badge => badge.source === 'guest'),
+            disabled: () => {
+              const review = window.plugins[window.viewMode]?.guestReview;
+              return !review || review.isAvailable?.() === false || pending || syncing;
+            },
+            open: () => void importLegacyData()
+          },
+        ]
       },
       {
         label: '上傳目前模組至 Google Drive',
@@ -1478,29 +1889,31 @@
       }
       const token = response.access_token;
       const expiresAt = Date.now() + Number(response.expires_in) * 1000;
+      if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+        throw new Error('Google 未提供可用的授權期限。');
+      }
       const { user, jwk } = await unlockAccount(token, !reconnect, reconnect?.account.permissionId, false);
       if (!reconnect) {
+        if (session) await AccountStorage.flush();
         try {
           await configureKeyOnSignIn(user, jwk);
         } catch {
           showToast('瀏覽器無法更新本機金鑰儲存，本次仍可使用。');
         }
       }
-      clearAuthorization();
-      if (Number.isFinite(expiresAt) && expiresAt > Date.now()) {
-        const authorization = { token, expiresAt, accountId: user.permissionId };
-        if (reconnect) {
-          session.authorization = authorization;
-          openBackup = true;
-        }
-        try {
-          sessionStorage.setItem(authorizationStorageKey, JSON.stringify(authorization));
-        } catch {
-          showToast('目前分頁無法保存短效授權，重新整理後需再次登入。');
-          return;
-        }
-      } else {
-        throw new Error('Google 未提供可用的授權期限。');
+      const authorization = {
+        token, expiresAt, accountId: user.permissionId,
+        canShareFiles: google.accounts.oauth2.hasGrantedAllScopes(response, shareScope)
+      };
+      try {
+        sessionStorage.setItem(authorizationStorageKey, JSON.stringify(authorization));
+      } catch {
+        showToast('目前分頁無法保存短效授權。');
+        return;
+      }
+      if (reconnect) {
+        session.authorization = authorization;
+        openBackup = true;
       }
       if (!reconnect) location.reload();
     } catch (error) {
@@ -1510,6 +1923,7 @@
       if (openBackup) {
         if (typeof reconnect.action === 'function') void reconnect.action();
         else void syncBackup(reconnect.action);
+        window.dispatchEvent(new Event('site-drive-share-authorized'));
       }
     }
   }

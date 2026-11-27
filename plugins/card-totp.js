@@ -167,6 +167,8 @@ registerPlugin('card-totp', {
       }
     }
 
+    this.generateCode = generateTOTPCode;
+
     // Generate and display TOTP for a specific secret
     async function generateTOTP(secret, index) {
       try {

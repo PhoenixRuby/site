@@ -44,10 +44,17 @@
         <form class="bookmark-setting-box tb-settings app-dialog-panel-medium" method="dialog">
           <header class="app-modal-header">
             <span class="app-modal-header-icon" aria-hidden="true">${resolveIcon('setting')}</span>
-            <div class="app-modal-header-info"><h2 class="app-modal-header-title bookmark-setting-title">頁籤設定</h2><p class="app-modal-header-subtitle">自訂書籤頁籤的位置與顯示方式</p></div>
+            <div class="app-modal-header-info"><h2 class="app-modal-header-title bookmark-setting-title">頁籤設定</h2><p class="app-modal-header-subtitle">自訂書籤頁籤與管理資料清理</p></div>
             <button type="button" class="app-modal-header-close bookmark-setting-close" aria-label="關閉設定">✕</button>
           </header>
-          <div class="setting-content app-dialog-body">
+          <div class="bookmark-setting-workspace app-dialog-body">
+            <nav class="guest-settings-nav" aria-label="設定分類">
+              <button type="button" data-setting-category="general" aria-current="true">
+                ${resolveIcon('bookmark', null, 16)}<span>頁籤設定</span>
+              </button>
+              <button type="button" data-setting-category="cleanup">資料清理</button>
+            </nav>
+            <div class="setting-content" data-setting-panel="general">
             <section class="setting-section">
               <div class="setting-section-title"><span>頁籤位置</span><small>選擇頁籤所在的畫面邊緣</small></div>
               <div class="setting-position-layout">
@@ -69,14 +76,19 @@
               </div>
               <small class="bookmark-setting-hint" hidden>左右側頁籤不使用水平溢出模式</small>
             </section>
+            </div>
+            <div class="bookmark-setting-cleanup" data-setting-panel="cleanup" hidden>
+              ${GuestDiffPanel.cleanupSetting}
+            </div>
           </div>
           <footer class="app-dialog-footer">
             <span class="bookmark-setting-unsaved setting-unsaved" aria-live="polite"></span>
-            <button type="button" class="bookmark-setting-done setting-apply btn-confirm">套用設定 <span aria-hidden="true">✓</span></button>
+            <button type="button" class="bookmark-setting-done setting-apply btn-confirm" data-setting-footer-action="apply">套用設定 ✓</button>
           </footer>
         </form>`;
       (content || document.body).appendChild(dialog);
       this.dialog = dialog;
+      GuestDiffPanel.bindCleanupSettings(dialog, target => window.plugins['bookmark-guest'].openGuestCleanup(target));
       const title = dialog.querySelector('.bookmark-setting-title');
       const unsaved = dialog.querySelector('.bookmark-setting-unsaved');
       const changed = () => this.draft.position !== this.baseline.position ||
@@ -125,7 +137,9 @@
       dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
       dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
       dialog.querySelector('form').addEventListener('submit', event => event.preventDefault());
-      dialog.querySelector('.bookmark-setting-done').addEventListener('click', () => {
+      const footerAction = dialog.querySelector('[data-setting-footer-action]');
+      footerAction.addEventListener('click', () => {
+        if (footerAction.dataset.settingFooterAction === 'close') { close(); return; }
         const next = { position: this.draft.position,
           overflow: ['top','bottom'].includes(this.draft.position) ? this.draft.overflow : 'scroll' };
         try {

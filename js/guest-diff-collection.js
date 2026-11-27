@@ -14,6 +14,24 @@ const GuestDiffCollection = {
     const grid = panel.querySelector('.' + mode + '-guest-grid'); grid.classList.add('guest-collection-grid');
     const archive = panel.querySelector('[data-archive]'), upload = panel.querySelector('[data-upload]');
     const diff = GuestDiffPanel.create({ ...shell, mode, isAvailable: options.isAvailable,
+      onBatchModeChange() {
+        if (diff.batchMode) {
+          closeMenu();
+          viewed = null;
+        }
+        render();
+      },
+      onBatchPin(fingerprints, pinned) {
+        if (busy) return;
+        for (const fingerprint of fingerprints) {
+          if (pinned) selected.add(fingerprint);
+          else {
+            selected.delete(fingerprint);
+            removing.delete(fingerprint);
+          }
+        }
+        render();
+      },
       sideScrollTargets: () => [side], beforeClose: closeMenu, onModeExit: closeMenu,
       onEscape: () => { if (!menu) return false; closeMenu(); return true; } });
     const receipts = () => GuestDiffData.read(AccountStorage.getItem(receiptKey));
@@ -60,6 +78,7 @@ const GuestDiffCollection = {
       grid.replaceChildren();
       const visible = entries.filter(entry => filter === 'all' || selected.has(entry.fingerprint) === (filter === 'selected'));
       if (!visible.some(entry => entry.fingerprint === viewed)) viewed = null;
+      const tiles = [];
       for (const entry of visible) {
         const tile = document.createElement('article'); tile.className = 'guest-collection-tile'; tile.tabIndex = 0;
         tile.dataset.fingerprint = entry.fingerprint;
@@ -97,7 +116,9 @@ const GuestDiffCollection = {
           menu.firstElementChild.focus();
         };
         grid.append(tile);
+        tiles.push({ tile, fingerprint: entry.fingerprint });
       }
+      diff.updateBatch(tiles, entries.map(entry => entry.fingerprint), selected, busy);
       diff.updateFilters(entries.length, selected.size, filter);
       panel.querySelector('[data-empty]').hidden = visible.length > 0;
       archive.hidden = upload.hidden = selected.size === 0; archive.disabled = upload.disabled = busy;

@@ -78,6 +78,24 @@ function viewerReconnectBaseline(snapshot) {
   return files;
 }
 
+// 限制同時讀取的數量，保留原始順序，避免大量檔案壓垮瀏覽器。
+async function viewerMapConcurrent(items, limit, isCurrent, read) {
+  const results = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length && isCurrent()) {
+      const index = next++;
+      results[index] = await read(items[index], index);
+    }
+  }));
+  return results;
+}
+
+const viewerPreviewDefaults = Object.freeze({
+  previewHighlightMaxLines: 24_000,
+  previewHighlightMaxChars: 500_000
+});
+
 const viewerDiffDefaults = Object.freeze({
   diffHighlightMaxLines: 24_000,
   diffHighlightMaxChars: 500_000,
@@ -1037,6 +1055,13 @@ registerPlugin('viewer', {
     let liveFile;
     let viewingLive = true;
     let activeRecent;
+    let reusableRecent;
+    let scanCancelButton;
+    const scanProgressPanel = document.createElement('dialog');
+    scanProgressPanel.className = 'viewer-scan-overlay viewer-load-panel';
+    scanProgressPanel.hidden = true;
+    scanProgressPanel.setAttribute('aria-label', '資料夾讀取進度');
+    content.append(scanProgressPanel);
     let initialized = false;
     let selectedButton;
     let treeCursor;
@@ -2989,7 +3014,12 @@ registerPlugin('viewer', {
         await formatButton.onclick();
       }
       try {
-        const html = await viewerText.highlight(entry.file.name, text.replace(/\r\n?/g, '\n'));
+        const settings = { ...viewerPreviewDefaults, ...getExplorerSettings() };
+        const source = text.replace(/\r\n?/g, '\n');
+        const withinHighlightLimit = source.length <= settings.previewHighlightMaxChars &&
+          source.split('\n').length <= settings.previewHighlightMaxLines;
+        const html = settings.previewSyntaxHighlight !== false && withinHighlightLimit
+          ? await viewerText.highlight(entry.file.name, source, settings.previewHighlightMaxChars) : null;
         if (html !== null && valid()) {
           sourceCode.innerHTML = html;
           if (suffix) sourceCode.append(suffix);
@@ -3305,9 +3335,9 @@ registerPlugin('viewer', {
         explorerSelectedName = session.explorerSelectedName || '';
         explorerScrollTop = Number(session.explorerScrollTop) || 0;
       }
-      showExplorer(typeof restoredFolder === 'string' && explorerFolders.has(restoredFolder) ? restoredFolder : initialExplorerPath);
-      if (session?.explorer === false && currentFile) {
-        openFile(currentFile, viewingLive, true);
+      // 預覽已在上方還原或保留，不先切換檔案總管再強制重讀同一檔案。
+      if (session?.explorer !== false || !currentFile) {
+        showExplorer(typeof restoredFolder === 'string' && explorerFolders.has(restoredFolder) ? restoredFolder : initialExplorerPath);
       }
       viewerHistoryReady = true;
       if (typeof session?.filter === 'string' && session.filter) {
@@ -3332,10 +3362,70 @@ registerPlugin('viewer', {
       scanNoticeTimer = setTimeout(() => { scanNotice.hidden = true; }, 4200);
     }
 
-    function showStatus(message) {
-      const target = workspace.hidden ? status : workspace.querySelector('[role="status"]');
-      target.textContent = message;
+    function showStatus(message, progress) {
+      const target = progress ? scanProgressPanel : workspace.hidden ? status : workspace.querySelector('[role="status"]');
+      if (progress) {
+        // 保留同一組節點，只更新數值，避免每次回報重新啟動動畫。
+        if (!target.querySelector('.viewer-load-track')) {
+          target.replaceChildren();
+          for (const name of ['heading', 'stage', 'track', 'detail', 'elapsed']) {
+            const node = document.createElement('span');
+            node.className = 'viewer-load-' + name;
+            target.append(node);
+          }
+          const track = target.querySelector('.viewer-load-track');
+          track.setAttribute('role', 'progressbar');
+          track.setAttribute('aria-label', '資料夾載入總進度');
+          track.setAttribute('aria-valuemin', '0');
+          track.setAttribute('aria-valuemax', '100');
+          const fill = document.createElement('span');
+          fill.className = 'viewer-load-fill';
+          track.append(fill);
+        }
+        const heading = target.querySelector('.viewer-load-heading');
+        heading.textContent = progress.percent == null ? progress.stage + '…' : `${progress.stage} ${progress.percent}%`;
+        target.querySelector('.viewer-load-stage').textContent = progress.overall
+          ? progress.overall + ' · ' + progress.stage : progress.stage;
+        const track = target.querySelector('.viewer-load-track');
+        track.querySelector('.viewer-load-fill').style.width = (progress.percent ?? 0) + '%';
+        if (progress.percent == null) {
+          track.removeAttribute('aria-valuenow');
+          track.setAttribute('aria-valuetext', '正在清點總數，尚無法計算完成比例');
+        } else {
+          track.setAttribute('aria-valuenow', String(progress.percent));
+          track.removeAttribute('aria-valuetext');
+        }
+        const detail = target.querySelector('.viewer-load-detail');
+        detail.textContent = progress.detail || '正在準備…';
+        detail.title = progress.detail || '';
+        target.querySelector('.viewer-load-elapsed').textContent =
+          `已用 ${progress.seconds} 秒 · ${progress.remaining || '正在準備資料，稍後顯示剩餘時間'}`;
+        if (scanCancelButton && scanCancelButton.parentElement !== target) target.append(scanCancelButton);
+      } else target.textContent = message;
       target.hidden = false;
+      if (progress) ModalManager.showDialog(scanProgressPanel, confirmScanCancellation);
+    }
+
+    function confirmScanCancellation() {
+      if (!scanCancelButton || !scanProgressPanel.open) return;
+      const version = loadVersion;
+      const button = scanCancelButton;
+      const cancel = () => {
+        // 確認期間若工作已完成或已換來源，不中斷後來的工作。
+        if (version === loadVersion && scanCancelButton === button) goHome();
+      };
+      if (typeof window.confirmAction === 'function') {
+        window.confirmAction({
+          message: '確定中斷掃描並回到開啟清單？尚未完成的處理不會繼續。',
+          cancelText: '繼續掃描',
+          confirmText: '中斷掃描'
+        }, cancel);
+      } else if (window.confirm('確定中斷掃描並回到開啟清單？')) cancel();
+    }
+
+    function closeScanProgress() {
+      ModalManager.closeDialog(scanProgressPanel);
+      scanProgressPanel.hidden = true;
     }
 
     function skipEntry(path, error, skipped) {
@@ -3343,19 +3433,21 @@ registerPlugin('viewer', {
       console.warn('略過無法讀取的項目:', path, error);
     }
 
-    async function readHandle(handle, parent, entries, skipped, directories, name = handle.name) {
+    async function readHandle(handle, parent, entries, skipped, directories, name = handle.name, report) {
       if (viewerIgnoredNames.has(handle.name)) return;
       const path = parent + name;
+      await report?.(path);
       try {
         if (handle.kind === 'file') {
           entries.push({ path, file: await handle.getFile() });
         } else if (handle.kind === 'directory') {
           directories.add(path);
           for await (const child of handle.values()) {
-            await readHandle(child, path + '/', entries, skipped, directories);
+            await readHandle(child, path + '/', entries, skipped, directories, child.name, report);
           }
         }
       } catch (error) {
+        if (error.name === 'AbortError') throw error;
         skipEntry(path, error, skipped);
       }
     }
@@ -3458,7 +3550,7 @@ registerPlugin('viewer', {
       }
     }
 
-    async function saveRecent(record) {
+    async function saveRecent(record, isCurrent = () => true) {
       const scope = AccountStorage.localScope();
       if (scope && record.captureMode === 'text' && record.cached) {
         try {
@@ -3478,9 +3570,10 @@ registerPlugin('viewer', {
         if (AccountStorage.localScope() !== scope) return;
       }
       const key = viewerSourceKey(record);
-      const write = value => accessRecents(records => removedRecords.has(value.id) ? records : [
+      const write = value => accessRecents(records => !isCurrent() || removedRecords.has(value.id) ? records : [
         value, ...records.filter(item => item.id !== value.id && viewerSourceKey(item) !== key),
       ]);
+      if (!isCurrent()) return;
       return write(record)
         .catch(error => {
           if (!record.handles.length || AccountStorage.isActive()) throw error;
@@ -3494,9 +3587,10 @@ registerPlugin('viewer', {
         .then(records => { if (records) renderRecents(records); });
     }
 
-    async function fileIndex(entries) {
+    async function fileIndex(entries, report) {
       const files = [];
       for (const { path, file } of entries) {
+        await report?.(files.length, entries.length, path);
         const item = { path, size: file.size, mtime: file.lastModified };
         if (globalThis.crypto?.subtle) {
           try {
@@ -3508,6 +3602,7 @@ registerPlugin('viewer', {
         }
         files.push(item);
       }
+      await report?.(files.length, entries.length, '');
       return files;
     }
 
@@ -3525,6 +3620,9 @@ registerPlugin('viewer', {
 
     async function openTextDiff(entry) {
       const record = activeRecent;
+      const version = loadVersion;
+      if (record) await hydrateRecentText(record);
+      if (version !== loadVersion || record !== activeRecent) return;
       const old = record?.baselineCached?.find(item => item.path === entry.path);
       if (!old) {
         showToast(record?.captureMode === 'hash' ? '這份快照只存了雜湊，沒有舊版文字。' : '這個檔案沒有可比對的舊版文字。');
@@ -3534,7 +3632,6 @@ registerPlugin('viewer', {
         showToast('逐行比對支援 3 MiB 以內的文字檔。');
         return;
       }
-      const version = loadVersion;
       try {
         const [before, current] = await Promise.all([old.file.text(), entry.file.arrayBuffer()]);
         if (version !== loadVersion || activeRecent !== record || document.getElementById('viewerTextDiffTitle')) return;
@@ -3895,7 +3992,7 @@ registerPlugin('viewer', {
           console.warn('略過無法建立快照的檔案:', path, error);
         } finally {
           stats.scanned++;
-          report?.(stats, files.length);
+          await report?.(stats, files.length);
         }
       }
       return files;
@@ -3962,7 +4059,7 @@ registerPlugin('viewer', {
       });
     }
 
-    async function createSource(entries, handles, directories) {
+    async function createSource(entries, handles, directories, report) {
       const now = Date.now();
       return {
         id: crypto.randomUUID(),
@@ -3973,7 +4070,7 @@ registerPlugin('viewer', {
         updatedAt: now,
         directories: [...directories],
         directoryCount: [...directories].filter(path => path.includes('/')).length,
-        snapshot: { files: await fileIndex(entries), gone: [] },
+        snapshot: { files: await fileIndex(entries, report), gone: [] },
       };
     }
 
@@ -4027,9 +4124,9 @@ registerPlugin('viewer', {
       });
     }
 
-    async function rememberSource(entries, record) {
+    async function rememberSource(entries, record, isCurrent) {
       activeRecent = record;
-      await saveRecent(record);
+      await saveRecent(record, isCurrent);
     }
 
     function sourceLabel(entries, directories = []) {
@@ -4149,130 +4246,258 @@ registerPlugin('viewer', {
       }
     }
 
-    async function openRecent(record, auto = false, reconnected = false) {
+    async function openRecent(record, auto = false, reconnected = false, forceScan = false, background = false) {
 		window.plugins.viewer.currentAction = 'list';
         window.plugins.viewer.guestDiff?.syncVisibility();
       const version = ++loadVersion;
-      const { handles } = record;
-      await hydrateRecentText(record);
-      if (version !== loadVersion) return;
-      if (!handles.length) {
-        if (!restoreTextSnapshot(record)) showStatus('這筆紀錄沒有可還原的文字檔。');
+      scanCancelButton?.remove();
+      scanCancelButton = undefined;
+      const scope = AccountStorage.localScope();
+      const isCurrent = () => version === loadVersion && AccountStorage.localScope() === scope;
+      if (!auto && !reconnected && !forceScan && reusableRecent &&
+          reusableRecent.scope === scope && reusableRecent.key === viewerSourceKey(record) &&
+          activeRecent === reusableRecent.record && sessionSource === reusableRecent.key) {
+        start.hidden = true;
+        workspace.hidden = false;
+        status.hidden = true;
+        closeScanProgress();
+        writeSessionValue(locationKey, sessionSource);
+        window.plugins.viewer.guestDiff?.syncVisibility();
+        if (typeof renderToolbar === 'function') renderToolbar();
+        // 立即恢復畫面；增量檢查在背景完成，不阻擋再次進入。
+        void openRecent(reusableRecent.record, false, false, true, true).catch(console.warn);
         return;
       }
-      const entries = [];
-      const skipped = [];
-      const directories = new Set();
-      const options = { mode: 'read' };
-      if (auto) {
-        const permissions = await Promise.all(handles.map(handle => handle.queryPermission(options).catch(() => 'denied')));
-        if (version !== loadVersion) return;
-        if (permissions.some(permission => permission !== 'granted')) {
-          showStatus('請從開啟清單選擇「' + (record.label || handles.map(handle => handle.name).join('、')) + '」重新授權，接續上次的工作。');
+      if (!background) reusableRecent = undefined;
+      scanCancelButton = document.createElement('button');
+      scanCancelButton.type = 'button';
+      scanCancelButton.className = 'btn viewer-scan-cancel';
+      scanCancelButton.textContent = '×';
+      scanCancelButton.title = '中斷掃描，回到開啟清單';
+      scanCancelButton.setAttribute('aria-label', scanCancelButton.title);
+      scanCancelButton.addEventListener('click', confirmScanCancellation);
+      scanProgressPanel.append(scanCancelButton);
+      const cancelButton = scanCancelButton;
+      try {
+        const { handles } = record;
+        const startedAt = performance.now();
+        let lastProgressAt = -Infinity;
+        let progressStage = '';
+        let totalWork = 0;
+        let completedWork = 0;
+        let processingStartedAt = 0;
+        let completedAll = false;
+        const reportProgress = async (stage, detail = '') => {
+          if (!isCurrent()) return;
+          const now = performance.now();
+          if (stage === progressStage && now - lastProgressAt < 150) return;
+          progressStage = stage;
+          lastProgressAt = now;
+          const seconds = Math.floor((now - startedAt) / 1000);
+          const percent = completedAll ? 100 : totalWork ? Math.min(99, Math.floor(completedWork / totalWork * 100)) : null;
+          const processingSeconds = (now - processingStartedAt) / 1000;
+          const eta = completedWork > 0 && processingSeconds > 0
+            ? Math.ceil((totalWork - completedWork) * processingSeconds / completedWork) : null;
+          const remaining = completedAll ? '已完成' : totalWork && completedWork === totalWork ? '正在完成最後整理與儲存' : eta == null ? '' : eta >= 60
+            ? `預估剩餘 ${Math.floor(eta / 60)} 分 ${eta % 60} 秒`
+            : `預估剩餘 ${eta} 秒`;
+          const overall = totalWork ? `已完成 ${completedWork.toLocaleString()} / ${totalWork.toLocaleString()} 個檔案` : '';
+          if (!background) showStatus(stage, { stage, detail, seconds, percent, remaining, overall });
+          // 讓大量檔案處理期間仍能繪製進度與回應操作。
+          await new Promise(resolve => setTimeout(resolve, 0));
+        };
+        await reportProgress('正在載入資料夾記錄');
+        if (!handles.length) {
+          await hydrateRecentText(record);
+          if (!isCurrent()) return;
+          if (!restoreTextSnapshot(record)) showStatus('這筆紀錄沒有可還原的文字檔。');
           return;
         }
-      }
-      const restoredEarly = auto && await restoreSavedView(record, version);
-      if (version !== loadVersion) return;
-      if (!restoredEarly) showStatus('正在讀取資料夾…');
-      if (restoredEarly && !document.hidden) {
-        // 先讓已還原的預覽有一次繪製機會，再開始磁碟掃描。
-        await new Promise(resolve => {
-          const timeout = setTimeout(resolve, 100);
-          requestAnimationFrame(() => requestAnimationFrame(() => {
-            clearTimeout(timeout);
-            resolve();
-          }));
-        });
-        if (version !== loadVersion) return;
-      }
-      const rootNames = new Set();
-      for (const handle of handles) {
-        const name = uniqueRootName(handle.name, rootNames);
-        try {
-          if (!auto && await handle.queryPermission(options) !== 'granted' &&
-              await handle.requestPermission(options) !== 'granted') {
-            skipped.push(handle.name);
-            continue;
+        const entries = [];
+        const skipped = [];
+        const directories = new Set();
+        const options = { mode: 'read' };
+        if (auto || background) {
+          const permissions = await Promise.all(handles.map(handle => handle.queryPermission(options).catch(() => 'denied')));
+          if (!isCurrent()) return;
+          if (permissions.some(permission => permission !== 'granted')) {
+            showStatus('請從開啟清單選擇「' + (record.label || handles.map(handle => handle.name).join('、')) + '」重新授權，接續上次的工作。');
+            return;
           }
-          await readHandle(handle, '', entries, skipped, directories, name);
-        } catch (error) {
-          skipEntry(handle.name, error, skipped);
         }
+        let restoredEarly = activeRecent && viewerSourceKey(activeRecent) === viewerSourceKey(record) && !workspace.hidden;
+        if (auto && !restoredEarly) {
+          await hydrateRecentText(record);
+          if (!isCurrent()) return;
+          restoredEarly = await restoreSavedView(record, version);
+          if (!isCurrent()) return;
+        }
+        const previousFiles = new Map((record.snapshot?.files || []).map(file => [file.path, file]));
+        const pendingFiles = [];
+        const collect = async (handle, path) => {
+          if (!isCurrent() || viewerIgnoredNames.has(handle.name)) return;
+          await reportProgress('正在清點檔案', `已找到 ${pendingFiles.length.toLocaleString()} 個檔案、${directories.size.toLocaleString()} 個資料夾 · ${path}`);
+          if (!isCurrent()) return;
+          try {
+            if (handle.kind === 'file') pendingFiles.push({ handle, path });
+            else if (handle.kind === 'directory') {
+              directories.add(path);
+              for await (const child of handle.values()) {
+                if (!isCurrent()) return;
+                await collect(child, path + '/' + child.name);
+              }
+            }
+          } catch (error) { skipEntry(path, error, skipped); }
+        };
+        const rootNames = new Set();
+        for (const handle of handles) {
+          if (!isCurrent()) return;
+          const name = uniqueRootName(handle.name, rootNames);
+          try {
+            if (!auto && !background && await handle.queryPermission(options) !== 'granted' &&
+                await handle.requestPermission(options) !== 'granted') {
+              skipped.push(handle.name);
+              continue;
+            }
+            await collect(handle, name);
+          } catch (error) {
+            skipEntry(handle.name, error, skipped);
+          }
+        }
+        if (!isCurrent()) return;
+        totalWork = pendingFiles.length;
+        processingStartedAt = performance.now();
+        const scanned = await viewerMapConcurrent(pendingFiles, 8, isCurrent, async ({ handle, path }) => {
+          try { return { path, file: await handle.getFile() }; }
+          catch (error) { skipEntry(path, error, skipped); return null; }
+          finally {
+            completedWork++;
+            await reportProgress('正在讀取檔案資訊', path);
+          }
+        });
+        if (!isCurrent()) return;
+        for (const entry of scanned) if (entry) entries.push(entry);
+        // 相同大小與修改時間仍可能有內容變更。逐檔重算雜湊，避免同時把多個大型檔案讀入記憶體。
+        totalWork = entries.length;
+        completedWork = 0;
+        processingStartedAt = performance.now();
+        const files = await fileIndex(entries, (done, total, path) => {
+          if (!isCurrent()) throw new DOMException('已中斷讀取', 'AbortError');
+          completedWork = done;
+          return reportProgress('正在計算檔案雜湊', path || `已檢查 ${total.toLocaleString()} 個檔案`);
+        });
+        if (!isCurrent()) return;
+        const previousDirectories = new Set(record.directories || []);
+        const directoriesChanged = directories.size !== previousDirectories.size ||
+          [...directories].some(path => !previousDirectories.has(path));
+        const unchanged = !skipped.length && !reconnected && !record.reconnectBaseline && !directoriesChanged &&
+          files.length === previousFiles.size && files.every(file => {
+            const previous = previousFiles.get(file.path);
+            return previous?.hash && previous.hash === file.hash && previous.mtime === file.mtime && previous.size === file.size;
+          });
+        if (unchanged) {
+          activeRecent = record;
+          if (!background) {
+            for (const entry of entries) entry.change = previousFiles.get(entry.path).ch;
+            showFiles(entries, 0, record.snapshot?.gone || [], viewerSourceKey(record), directories, [], restoredEarly);
+          }
+          reusableRecent = { key: viewerSourceKey(record), scope, record };
+          return;
+        }
+        if (background && skipped.length) return;
+        await hydrateRecentText(record);
+        if (!isCurrent()) return;
+        const withTextSnapshot = record.captureMode === 'text' ||
+          (!record.captureMode && record.cached?.some(item => item.file instanceof Blob));
+        let captured;
+        if (!skipped.length && withTextSnapshot) {
+          completedWork = 0;
+          processingStartedAt = performance.now();
+          captured = await captureTextSnapshot(entries, (stats, saved) => {
+            if (!isCurrent()) throw new DOMException('已中斷讀取', 'AbortError');
+            completedWork = stats.scanned;
+            return reportProgress('正在建立文字快照', `已保留 ${saved.toLocaleString()} 個文字檔`);
+          });
+          if (!isCurrent()) return;
+        }
+        if (reconnected && skipped.length) {
+          showToast('已儲存資料夾連結，但這次未能完整掃描，已保留舊快照。');
+        }
+        if (!entries.length && skipped.length) {
+          if (!restoreTextSnapshot(record)) showStatus('無法重新開啟資料夾。請重新拖入或選擇資料夾。');
+          return;
+        }
+        if (skipped.length) {
+          activeRecent = undefined;
+          showFiles(entries, skipped.length, [], viewerSourceKey(record), directories);
+          return;
+        }
+        await reportProgress('正在比對檔案變更', `${files.length.toLocaleString()} 個檔案`);
+        if (!isCurrent()) return;
+        await reportProgress('正在建立檔案目錄', `${files.length.toLocaleString()} 個檔案`);
+        if (!isCurrent()) return;
+        const baseline = record.reconnectBaseline ?? record.snapshot;
+        const { chg, gone, counts } = baseline
+          ? viewerDiffIndex(baseline, files, Date.now())
+          : { chg: Object.create(null), gone: [] };
+        for (const file of files) if (chg[file.path]) file.ch = chg[file.path];
+        for (const entry of entries) entry.change = chg[entry.path];
+        await reportProgress('正在保存資料夾記錄');
+        if (!isCurrent()) return;
+        const scannedAt = Date.now();
+        if (withTextSnapshot) {
+          record.captureMode = 'text';
+          record.baselineCached = retainBaselineText(record, chg, gone);
+          record.cached = captured;
+        }
+        record.updatedAt = viewerSnapshotUpdatedAt(record, files, directories, scannedAt);
+        record.snapshot = { files, gone };
+        record.directories = [...directories];
+        record.directoryCount = record.directories.filter(path => path.includes('/')).length;
+        record.savedAt = scannedAt;
+        const resumeSearch = restoredEarly && !searchPanel.hidden;
+        const currentPath = currentFile?.path;
+        const selected = files.find(file => file.path === currentPath);
+        const prior = previousFiles.get(currentPath);
+        const preservePreview = restoredEarly && !!selected && !!prior && viewerSameFile(prior, selected);
+        activeRecent = record;
+        showFiles(entries, 0, gone, viewerSourceKey(record), directories, [], preservePreview);
+        if (resumeSearch) {
+          searchPanel.hidden = false;
+          if (searchInput.value.trim()) submitSearch();
+        }
+        if ((auto || reconnected) && window.viewMode === 'viewer') {
+          const name = record.label || handles.map(handle => handle.name).join('、');
+          const changes = counts && [
+            counts.added && '新增 ' + counts.added,
+            counts.modified && '修改 ' + counts.modified,
+            counts.removed && '刪除 ' + counts.removed,
+          ].filter(Boolean).join('、');
+          const result = changes ? '這次重讀：' + changes + '。' :
+            counts ? '自上次開啟後沒有變動。' : '已建立變動比對基準。';
+          const unread = Object.keys(chg).length || gone.length ? '目錄已標出異動（按「全部標為已看過」才清除）。' : '';
+          const baselineCount = record.reconnectBaseline
+            ? '原快照：' + record.reconnectBaseline.filter(file => !viewerIgnoresPath(file.path)).length + ' 個檔案。\n' : '';
+          showScanNotice('已從磁碟重新讀取「' + name + '」的 ' + files.length + ' 個檔案。\n' + baselineCount + result + unread);
+        }
+        await saveRecent(record, isCurrent);
+        if (!isCurrent()) return;
+        reusableRecent = { key: viewerSourceKey(record), scope, record };
+        scanCancelButton?.remove();
+        scanCancelButton = undefined;
+        completedAll = true;
+        progressStage = '';
+        await reportProgress('資料夾載入完成');
+      } catch (error) {
+        if (error.name !== 'AbortError' && isCurrent()) {
+          console.warn('無法讀取資料夾:', error);
+          if (!background) showStatus('無法讀取資料夾：' + error.message);
+        }
+      } finally {
+        if (scanCancelButton === cancelButton || version === loadVersion) closeScanProgress();
+        cancelButton.remove();
+        if (scanCancelButton === cancelButton) scanCancelButton = undefined;
       }
-      if (version !== loadVersion) return;
-      if (reconnected && skipped.length) {
-        showToast('已儲存資料夾連結，但這次未能完整掃描，已保留舊快照。');
-      }
-      if (!entries.length && skipped.length) {
-        if (!restoreTextSnapshot(record)) showStatus('無法重新開啟資料夾。請重新拖入或選擇資料夾。');
-        return;
-      }
-      activeRecent = skipped.length ? undefined : record;
-      if (skipped.length) {
-        showFiles(entries, skipped.length, [], viewerSourceKey(record), directories);
-        return;
-      }
-      const files = await fileIndex(entries);
-      if (version !== loadVersion) return;
-      const baseline = record.reconnectBaseline ?? record.snapshot;
-      const { chg, gone, counts } = baseline
-        ? viewerDiffIndex(baseline, files, Date.now())
-        : { chg: Object.create(null), gone: [] };
-      for (const file of files) if (chg[file.path]) file.ch = chg[file.path];
-      for (const entry of entries) entry.change = chg[entry.path];
-      const scannedAt = Date.now();
-      if (record.captureMode === 'text' || (!record.captureMode && record.cached?.some(item => item.file instanceof Blob))) {
-        record.captureMode = 'text';
-        record.baselineCached = retainBaselineText(record, chg, gone);
-        record.cached = await captureTextSnapshot(entries);
-        if (version !== loadVersion) return;
-      }
-      record.updatedAt = viewerSnapshotUpdatedAt(record, files, directories, scannedAt);
-      record.snapshot = { files, gone };
-      record.directories = [...directories];
-      record.directoryCount = record.directories.filter(path => path.includes('/')).length;
-      record.savedAt = scannedAt;
-      const resumeSearch = restoredEarly && !searchPanel.hidden;
-      showFiles(entries, 0, gone, viewerSourceKey(record), directories, [], restoredEarly);
-      if (resumeSearch) {
-        searchPanel.hidden = false;
-        if (searchInput.value.trim()) submitSearch();
-      }
-      if ((auto || reconnected) && window.viewMode === 'viewer') {
-        const name = record.label || handles.map(handle => handle.name).join('、');
-        const changes = counts && [
-          counts.added && '新增 ' + counts.added,
-          counts.modified && '修改 ' + counts.modified,
-          counts.removed && '刪除 ' + counts.removed,
-        ].filter(Boolean).join('、');
-        const result = changes ? '這次重讀：' + changes + '。' :
-          counts ? '自上次開啟後沒有變動。' : '已建立變動比對基準。';
-        const unread = Object.keys(chg).length || gone.length ? '目錄已標出異動（按「全部標為已看過」才清除）。' : '';
-        const baselineCount = record.reconnectBaseline
-          ? '原快照：' + record.reconnectBaseline.filter(file => !viewerIgnoresPath(file.path)).length + ' 個檔案。\n' : '';
-        showScanNotice('已從磁碟重新讀取「' + name + '」的 ' + files.length + ' 個檔案。\n' + baselineCount + result + unread);
-      }
-      saveRecent(record);
-    }
-
-    async function scanRecentChanges(record, badge) {
-      if (!record.snapshot || start.hidden || content.hidden || window.viewMode !== 'viewer') return;
-      const version = loadVersion;
-      const entries = [];
-      const skipped = [];
-      const directories = new Set();
-      const roots = new Set();
-      for (const handle of record.handles) {
-        await readHandle(handle, '', entries, skipped, directories, uniqueRootName(handle.name, roots));
-        if (version !== loadVersion || !badge.isConnected || start.hidden || window.viewMode !== 'viewer') return;
-      }
-      if (skipped.length) return;
-      const baseline = record.reconnectBaseline ?? record.snapshot;
-      const files = await fileIndex(entries);
-      if (version !== loadVersion || !badge.isConnected || start.hidden || window.viewMode !== 'viewer') return;
-      const { counts } = viewerDiffIndex(baseline, files, Date.now());
-      updateRecentChangeBadge(badge, counts);
     }
 
     const recentBadgeAnimations = new WeakMap();
@@ -4387,8 +4612,8 @@ registerPlugin('viewer', {
                 states.includes('denied') ? 'denied' : 'prompt';
               recentPermissionStates.set(cardKey, state);
               setPermissionState(state);
-              if (state === 'granted') scanRecentChanges(record, badge).catch(console.warn);
-              else updateRecentChangeBadge(badge, stored);
+              // Home 僅顯示已保存的異動，不為每張記錄背景讀取整個資料夾。
+              updateRecentChangeBadge(badge, stored);
             })
             .catch(() => {
               if (!badge.isConnected) return;
@@ -4477,9 +4702,10 @@ registerPlugin('viewer', {
       return label;
     }
 
-    async function readEntry(entry, parent, entries, skipped, directories, name = entry.name) {
+    async function readEntry(entry, parent, entries, skipped, directories, name = entry.name, report) {
       if (viewerIgnoredNames.has(entry.name)) return;
       const path = parent + name;
+      await report?.(path);
       try {
         if (entry.isFile) {
           const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
@@ -4490,10 +4716,11 @@ registerPlugin('viewer', {
           while (true) {
             const children = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
             if (!children.length) break;
-            for (const child of children) await readEntry(child, path + '/', entries, skipped, directories);
+            for (const child of children) await readEntry(child, path + '/', entries, skipped, directories, child.name, report);
           }
         }
       } catch (error) {
+        if (error.name === 'AbortError') throw error;
         skipEntry(path, error, skipped);
       }
     }
@@ -4588,82 +4815,139 @@ registerPlugin('viewer', {
         await openArchive(archive, version);
         return;
       }
-      const entries = [];
-      const skipped = [];
-      const folders = [];
-      const directories = new Set();
-      const rootNames = new Set();
-      showStatus('正在讀取檔案…');
-      for (const { handleRequest, entry, file } of sources) {
-        const handle = await handleRequest;
-        if (version !== loadVersion) return;
-        if (viewerIgnoredNames.has(handle?.name || entry?.name || file?.name)) continue;
-        const name = uniqueRootName(handle?.name || entry?.name || file?.name || '未命名', rootNames);
-        const before = entries.length;
-        const handleSkipped = [];
-        if (handle) await readHandle(handle, '', entries, handleSkipped, directories, name);
-        if (handle?.kind === 'directory' && directories.has(name) && !handleSkipped.length) {
-          folders.push(handle);
-        }
-        if (entries.length === before && entry) {
-          await readEntry(entry, '', entries, skipped, directories, name);
-        } else {
-          skipped.push(...handleSkipped);
-        }
-        if (entries.length === before && file && !entry && handle?.kind !== 'directory') {
-          entries.push({ path: name, file });
-        }
-      }
-      if (version !== loadVersion) return;
-      if (entries.length || directories.size) {
-        activeRecent = undefined;
-        const completeFolderGroup = folders.length === sources.length;
-        const handles = completeFolderGroup ? folders : [];
-        const record = await createSource(entries, handles, directories);
-        if (version !== loadVersion) return;
-        let gone = [];
-        if (handles.length) {
-          const records = await accessRecents().catch(() => []);
-          const previous = await findViewerSource(records, handles);
+      scanCancelButton?.remove();
+      scanCancelButton = document.createElement('button');
+      const cancelButton = scanCancelButton;
+      cancelButton.type = 'button';
+      cancelButton.className = 'btn viewer-scan-cancel';
+      cancelButton.textContent = '×';
+      cancelButton.title = '中斷讀取，回到開啟清單';
+      cancelButton.setAttribute('aria-label', cancelButton.title);
+      cancelButton.addEventListener('click', confirmScanCancellation);
+      scanProgressPanel.append(cancelButton);
+      reusableRecent = undefined;
+      const startedAt = performance.now();
+      let lastUpdate = -Infinity;
+      let lastStage = '';
+      const isCurrent = () => version === loadVersion && AccountStorage.localScope() === scope;
+      const checkCurrent = () => {
+        if (!isCurrent())
+          throw new DOMException('已中斷讀取', 'AbortError');
+      };
+      const report = async (stage, detail, done, total) => {
+        checkCurrent();
+        const now = performance.now();
+        if (stage === lastStage && now - lastUpdate < 150) return;
+        lastStage = stage;
+        lastUpdate = now;
+        const seconds = Math.floor((now - startedAt) / 1000);
+        showStatus(stage, { stage, detail, seconds,
+          percent: total > 0 ? Math.floor(done / total * 100) : null,
+          overall: total > 0 ? `${done.toLocaleString()} / ${total.toLocaleString()} 個檔案` : '',
+          remaining: total > 0 ? '正在處理拖曳來源' : '正在確認檔案數量' });
+        await new Promise(resolve => setTimeout(resolve, 0));
+        checkCurrent();
+      };
+      try {
+        const entries = [];
+        const skipped = [];
+        const folders = [];
+        const directories = new Set();
+        const rootNames = new Set();
+        await report('正在讀取拖曳來源', '正在確認檔案與資料夾…');
+        for (const { handleRequest, entry, file } of sources) {
+          const handle = await handleRequest;
           if (version !== loadVersion) return;
-          if (!previous && scope && records.some(item => item.snapshot && item.label === record.label)) {
-            showToast('已讀取為新來源。要接回舊快照，請將資料夾拖到對應卡片上。');
+          if (viewerIgnoredNames.has(handle?.name || entry?.name || file?.name)) continue;
+          const name = uniqueRootName(handle?.name || entry?.name || file?.name || '未命名', rootNames);
+          const before = entries.length;
+          const handleSkipped = [];
+          if (handle) await readHandle(handle, '', entries, handleSkipped, directories, name, path =>
+            report('正在讀取拖曳來源', `已讀取 ${entries.length.toLocaleString()} 個檔案 · ${path}`));
+          if (handle?.kind === 'directory' && directories.has(name) && !handleSkipped.length) {
+            folders.push(handle);
           }
-          if (previous) {
-            await hydrateRecentText(previous);
-            if (version !== loadVersion) return;
-            const previousKey = viewerSourceKey(previous);
-            record.id = previous.id;
-            record.captureMode = previous.captureMode ?? (previous.cached?.some(item => item.file instanceof Blob) ? 'text' : undefined);
-            record.updatedAt = viewerSnapshotUpdatedAt(previous, record.snapshot.files, directories, record.savedAt);
-            const session = readSessionValue('site-viewer-session:' + previousKey);
-            if (previousKey !== record.id && session) {
-              writeSessionValue('site-viewer-session:' + record.id, session);
-            }
-            if (previous.snapshot) {
-              if (previous.reconnectBaseline) record.reconnectBaseline = previous.reconnectBaseline;
-              const diff = viewerDiffIndex(record.reconnectBaseline ?? previous.snapshot, record.snapshot.files, Date.now());
-              gone = diff.gone;
-              if (record.captureMode === 'text') record.baselineCached = retainBaselineText(previous, diff.chg, gone);
-              record.snapshot.gone = gone;
-              for (const file of record.snapshot.files) if (diff.chg[file.path]) file.ch = diff.chg[file.path];
-              for (const entry of entries) entry.change = diff.chg[entry.path];
-            }
+          if (entries.length === before && entry) {
+            await readEntry(entry, '', entries, skipped, directories, name, path =>
+              report('正在讀取拖曳來源', `已讀取 ${entries.length.toLocaleString()} 個檔案 · ${path}`));
+          } else {
+            skipped.push(...handleSkipped);
           }
-        }
-        const firstCapture = !record.captureMode;
-        if (firstCapture) record.captureMode = await chooseCaptureMode();
-        if (!record.captureMode || version !== loadVersion) return;
-        if (record.captureMode === 'text') {
-          record.cached = await (firstCapture ? captureTextWithProgress(entries) : captureTextSnapshot(entries));
+          if (entries.length === before && file && !entry && handle?.kind !== 'directory') {
+            entries.push({ path: name, file });
+          }
         }
         if (version !== loadVersion) return;
-        showFiles(entries, skipped.length, gone, viewerSourceKey(record), directories);
-        rememberSource(entries, record).catch(console.warn);
-      } else if (skipped.length || !sources.length) {
-        showStatus('沒有讀到可用的檔案。若來源是遠端桌面或傳檔工具，請先存到本機，或用「選擇資料夾」。');
-      } else {
-        showStatus('沒有可顯示的檔案。');
+        if (entries.length || directories.size) {
+          activeRecent = undefined;
+          const completeFolderGroup = folders.length === sources.length;
+          const handles = completeFolderGroup ? folders : [];
+          const record = await createSource(entries, handles, directories, (done, total, path) =>
+            report('正在計算檔案雜湊', path || '雜湊完成', done, total));
+          if (version !== loadVersion) return;
+          let gone = [];
+          if (handles.length) {
+            const records = await accessRecents().catch(() => []);
+            const previous = await findViewerSource(records, handles);
+            if (version !== loadVersion) return;
+            if (!previous && scope && records.some(item => item.snapshot && item.label === record.label)) {
+              showToast('已讀取為新來源。要接回舊快照，請將資料夾拖到對應卡片上。');
+            }
+            if (previous) {
+              await hydrateRecentText(previous);
+              if (version !== loadVersion) return;
+              const previousKey = viewerSourceKey(previous);
+              record.id = previous.id;
+              record.captureMode = previous.captureMode ?? (previous.cached?.some(item => item.file instanceof Blob) ? 'text' : undefined);
+              record.updatedAt = viewerSnapshotUpdatedAt(previous, record.snapshot.files, directories, record.savedAt);
+              const session = readSessionValue('site-viewer-session:' + previousKey);
+              if (previousKey !== record.id && session) {
+                writeSessionValue('site-viewer-session:' + record.id, session);
+              }
+              if (previous.snapshot) {
+                if (previous.reconnectBaseline) record.reconnectBaseline = previous.reconnectBaseline;
+                const diff = viewerDiffIndex(record.reconnectBaseline ?? previous.snapshot, record.snapshot.files, Date.now());
+                gone = diff.gone;
+                if (record.captureMode === 'text') record.baselineCached = retainBaselineText(previous, diff.chg, gone);
+                record.snapshot.gone = gone;
+                for (const file of record.snapshot.files) if (diff.chg[file.path]) file.ch = diff.chg[file.path];
+                for (const entry of entries) entry.change = diff.chg[entry.path];
+              }
+            }
+          }
+          const firstCapture = !record.captureMode;
+          if (firstCapture) {
+            closeScanProgress();
+            record.captureMode = await chooseCaptureMode();
+          }
+          if (!record.captureMode || version !== loadVersion) return;
+          if (record.captureMode === 'text') {
+            record.cached = await (firstCapture ? captureTextWithProgress(entries) :
+              captureTextSnapshot(entries, (stats, saved) =>
+                report('正在建立文字快照', `已保留 ${saved.toLocaleString()} 個文字檔`, stats.scanned, entries.length)));
+          }
+          if (version !== loadVersion) return;
+          checkCurrent();
+          showFiles(entries, skipped.length, gone, viewerSourceKey(record), directories);
+          await report('正在保存匯入記錄', `${entries.length.toLocaleString()} 個檔案`, entries.length, entries.length);
+          checkCurrent();
+          await rememberSource(entries, record, isCurrent);
+          checkCurrent();
+          reusableRecent = { key: viewerSourceKey(record), scope, record };
+        } else if (skipped.length || !sources.length) {
+          showStatus('沒有讀到可用的檔案。若來源是遠端桌面或傳檔工具，請先存到本機，或用「選擇資料夾」。');
+        } else {
+          showStatus('沒有可顯示的檔案。');
+        }
+      } catch (error) {
+        if (error.name !== 'AbortError' && version === loadVersion) {
+          console.warn('拖曳讀取失敗:', error);
+          showStatus('無法完成拖曳讀取：' + error.message);
+        }
+      } finally {
+        cancelButton.remove();
+        if (scanCancelButton === cancelButton) scanCancelButton = undefined;
+        if (version === loadVersion) closeScanProgress();
       }
     });
     const buttons = content.querySelectorAll('.viewer-start-actions button');
@@ -4842,8 +5126,22 @@ registerPlugin('viewer', {
     }
 
     window.addEventListener('focus', refreshHomeRecents);
+    let lastActiveCheck = 0;
+    window.addEventListener('focus', async () => {
+      if (document.hidden || window.viewMode !== 'viewer' || workspace.hidden || scanCancelButton ||
+          !activeRecent?.handles?.length || Date.now() - lastActiveCheck < 5000) return;
+      const record = activeRecent;
+      const version = loadVersion;
+      lastActiveCheck = Date.now();
+      const states = await Promise.all(record.handles.map(handle => handle.queryPermission({ mode: 'read' }).catch(() => 'denied')));
+      if (version !== loadVersion || record !== activeRecent || workspace.hidden || scanCancelButton || states.some(state => state !== 'granted')) return;
+      openRecent(record, false, false, true, true).catch(error => console.warn('無法更新資料夾異動:', error));
+    });
 
     function goHome() {
+      closeScanProgress();
+      scanCancelButton?.remove();
+      scanCancelButton = undefined;
       changePanelOpened = false;
       changePanel.hidden = true;
       ++loadVersion;

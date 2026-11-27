@@ -336,9 +336,8 @@ registerPlugin('img', {
         card.appendChild(thumbDiv);
         card.appendChild(body);
         card.addEventListener('click', function() { openStampEditor(i); });
-        card.addEventListener('contextmenu', function(e) {
-          e.preventDefault();
-          showStampCtxMenu(e.clientX, e.clientY, i);
+        bindContextMenu(card, (x, y) => {
+          showStampCtxMenu(x, y, i);
         });
 
         card.addEventListener('dragstart', function(e) {

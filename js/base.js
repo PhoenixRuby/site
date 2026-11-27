@@ -1,4 +1,49 @@
 const defaultData = [];
+function bindContextMenu(card, openMenu) {
+  let press = null;
+  let timer;
+  let suppressClick = false;
+
+  function cancelPress() {
+    clearTimeout(timer);
+    press = null;
+  }
+
+  card.addEventListener('pointerdown', event => {
+    cancelPress();
+    suppressClick = false;
+    if (event.pointerType !== 'touch' || !event.isPrimary) return;
+    const { pointerId, clientX, clientY } = event;
+    press = { pointerId, clientX, clientY };
+    timer = setTimeout(() => {
+      if (!card.isConnected || !card.getClientRects().length) return;
+      suppressClick = true;
+      openMenu(clientX, clientY);
+    }, 500);
+  });
+  card.addEventListener('pointermove', event => {
+    if (press?.pointerId !== event.pointerId) return;
+    if (Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > 10) cancelPress();
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    card.addEventListener(type, event => {
+      if (press?.pointerId === event.pointerId) cancelPress();
+    });
+  }
+  card.addEventListener('click', event => {
+    if (!suppressClick || event.detail === 0) return;
+    suppressClick = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+  card.addEventListener('contextmenu', event => {
+    event.preventDefault();
+    if (press || suppressClick || event.pointerType === 'touch') return;
+    const bounds = card.getBoundingClientRect();
+    openMenu(event.clientX || bounds.left, event.clientY || bounds.top);
+  });
+}
+
 /* =============================================
    Module Registry
    ============================================= */
@@ -485,7 +530,32 @@ function applyToolbarBodyClass() {
 
 let toolbarBadgeStates = new Map();
 
+function renderToolbarSourceCounts(button, counts, limit, alternate = false) {
+  if (!counts.length) return false;
+  const group = document.createElement('span');
+  group.className = alternate ? 'tb-count tb-source-counts tb-source-counts-cycle' : 'tb-count tb-source-counts';
+  group.setAttribute('aria-hidden', 'true');
+  for (const { source, count } of counts) {
+    const badge = document.createElement('span');
+    badge.className = 'tb-source-count';
+    badge.dataset.source = source;
+    badge.textContent = count > limit ? limit + '+' : String(count);
+    group.appendChild(badge);
+  }
+  const summary = counts.map(({ label, count }) => label + ' ' + count + ' 筆').join('，');
+  const label = button.dataset.tooltip || button.getAttribute('aria-label') || '';
+  button.dataset.tooltip = label + '，' + summary;
+  button.setAttribute('aria-label', button.dataset.tooltip);
+  if (button.title) button.title = button.dataset.tooltip;
+  button.appendChild(group);
+  return true;
+}
+
+let toolbarSizeObserver;
+
 function renderToolbar() {
+  toolbarSizeObserver?.disconnect();
+  document.body.style.removeProperty('--toolbar-measured-width');
   const previousBadges = toolbarBadgeStates;
   toolbarBadgeStates = new Map();
   closeToolbarSubmenu();
@@ -505,9 +575,11 @@ function renderToolbar() {
     ? () => label.label 
     : () => label;
 
-    btn.dataset.tooltip = getLabel();
+    const getTooltip = () => label?.tooltip || getLabel();
+    btn.dataset.tooltip = getTooltip();
+    if (tbLabels && label?.tooltip) btn.title = getTooltip();
     btn.addEventListener('mouseenter', () => {
-      btn.dataset.tooltip = getLabel();
+      if (!label?.showCounts) btn.dataset.tooltip = getTooltip();
     });
 
     if (typeof iconEl === 'string') {
@@ -610,6 +682,11 @@ function renderToolbar() {
                     }
 				);
 				
+                if (p.showCounts) {
+                    renderToolbarSourceCounts(btn, p.showCounts(), 99, true);
+                    return;
+                }
+
 				// Plugin 可提供固定數字或函式；未設定、0、無效值均不顯示。
                 const rawCount = typeof p.showCount === 'function'
                     ? p.showCount()
@@ -686,6 +763,18 @@ function renderToolbar() {
 
   for (const state of previousBadges.values()) state.animation?.reset();
 	document.body.appendChild(toolbar);
+
+  if (tbPos === 'left' || tbPos === 'right') {
+    const reserveToolbarWidth = () => {
+      const width = Math.ceil(toolbar.getBoundingClientRect().width);
+      document.body.style.setProperty('--toolbar-measured-width', width + 'px');
+    };
+    reserveToolbarWidth();
+    if (typeof ResizeObserver === 'function') {
+      toolbarSizeObserver = new ResizeObserver(reserveToolbarWidth);
+      toolbarSizeObserver.observe(toolbar, { box: 'border-box' });
+    }
+  }
 }
 
 /* =============================================
@@ -697,19 +786,28 @@ function closeToolbarSubmenu() {
   if (!toolbarSubmenu) return;
   const state = toolbarSubmenu;
   toolbarSubmenu = null;
+  state.closeChild();
   state.cleanup();
   if (state.parentBadge) state.button.appendChild(state.parentBadge);
   state.menu.remove();
   state.button.classList.remove('tb-submenu-active', 'tb-submenu-count-open');
   state.button.setAttribute('aria-expanded', 'false');
 }
-function toggleToolbarSubmenu(button, children) {
-  if (toolbarSubmenu?.button === button) { closeToolbarSubmenu(); return; }
-  closeToolbarSubmenu();
+function toggleToolbarSubmenu(button, children, parent = null) {
+  if (!parent) {
+    if (toolbarSubmenu?.button === button) { closeToolbarSubmenu(); return; }
+    closeToolbarSubmenu();
+  }
   const menu = document.createElement('div');
-  menu.className = 'tb-submenu';
+  menu.className = parent ? 'tb-submenu tb-submenu-nested' : 'tb-submenu';
   menu.setAttribute('role', 'menu');
-  menu.dataset.position = tbPos;
+  menu.dataset.position = parent ? 'right' : tbPos;
+  if (parent) {
+    menu.style.flexDirection = 'row';
+    menu.style.minWidth = '0';
+    menu.style.maxWidth = 'none';
+    menu.style.zIndex = '11001';
+  }
   // Follow the same toolbarLabels setting used by the main Toolbar.
   // Inline sizing avoids depending on a newer base.css for icon-only menus.
   if (!tbLabels) {
@@ -718,7 +816,14 @@ function toggleToolbarSubmenu(button, children) {
     menu.style.alignItems = 'center';
   }
   const actions = [];
-  let parentBadge;
+  let parentBadge, child;
+  const closeChild = () => {
+    if (!child) return;
+    child.anchor.setAttribute('aria-expanded', 'false');
+    if (child.parentBadge) child.anchor.appendChild(child.parentBadge);
+    child.menu.remove();
+    child = undefined;
+  };
   children.forEach(item => {
     if (!item || item.hidden === true || (typeof item.hidden === 'function' && item.hidden())) return;
     const action = document.createElement('button');
@@ -731,11 +836,11 @@ function toggleToolbarSubmenu(button, children) {
 			? item.label()
 			: item.label || '';
 
-	action.dataset.tooltip = getLabel();
-    action.setAttribute('aria-label', getLabel());
+	action.dataset.tooltip = item.tooltip || getLabel();
+    action.setAttribute('aria-label', (item.tooltip || getLabel()));
 
 	action.addEventListener('mouseenter', () => {
-		action.dataset.tooltip = getLabel();
+		if (!item.showCounts) action.dataset.tooltip = item.tooltip || getLabel();
 	});
 
     if (!tbLabels) {
@@ -757,15 +862,19 @@ function toggleToolbarSubmenu(button, children) {
       label.textContent = getLabel();
       action.appendChild(label);
     }
+    if (item.showCounts && renderToolbarSourceCounts(action, item.showCounts(), 999)) {
+      menu.classList.add('has-count');
+    }
     const badgeToMove = item.receivesParentCount && !parentBadge
-      ? button.querySelector('.tb-count') : null;
+      ? (parent?.anchor ?? button).querySelector('.tb-count') : null;
     const count = Math.trunc(Number(item.showCount?.()));
+    const countLabel = count > 0 && typeof item.countLabel === 'function' ? item.countLabel() : item.countLabel;
     if (badgeToMove) {
       parentBadge = badgeToMove;
       action.appendChild(parentBadge);
       menu.classList.add('has-count');
       if (Number.isFinite(count) && count > 0) {
-        action.setAttribute('aria-label', getLabel() + '，' + count + ' 項待處理');
+        action.setAttribute('aria-label', (item.tooltip || getLabel()) + '，' + count + ' ' + (countLabel || '項待處理'));
       }
     } else if (Number.isFinite(count) && count > 0) {
       const badge = document.createElement('span');
@@ -773,19 +882,55 @@ function toggleToolbarSubmenu(button, children) {
       badge.setAttribute('aria-hidden', 'true');
       badge.textContent = String(count);
       action.appendChild(badge);
-      action.setAttribute('aria-label', getLabel() + '，' + count + ' 項待處理');
+      action.setAttribute('aria-label', (item.tooltip || getLabel()) + '，' + count + ' ' + (countLabel || '項待處理'));
       menu.classList.add('has-count');
     }
     action.disabled = typeof item.disabled === 'function' ? !!item.disabled() : !!item.disabled;
-    action.addEventListener('click', () => {
-      closeToolbarSubmenu();
-      if (typeof item.open === 'function') item.open();
+    if (item.children?.length) {
+      const openChildren = focus => {
+        if (action.disabled || toolbarSubmenu?.menu !== menu) return;
+        if (child?.anchor !== action) {
+          closeChild();
+          child = toggleToolbarSubmenu(button, item.children, { menu, anchor: action });
+          if (child) action.setAttribute('aria-expanded', 'true');
+        }
+        if (focus) child?.actions.find(control => !control.disabled)?.focus();
+      };
+      action.setAttribute('aria-haspopup', 'menu');
+      action.setAttribute('aria-expanded', 'false');
+      action.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'mouse') openChildren(false);
+      });
+      action.addEventListener('click', () => openChildren(true));
+    } else {
+      action.addEventListener('click', () => {
+        closeToolbarSubmenu();
+        if (typeof item.open === 'function') item.open();
+      });
+    }
+    action.addEventListener('pointerenter', event => {
+      if (event.pointerType === 'mouse' && child && child.anchor !== action && !item.children?.length) closeChild();
     });
     menu.appendChild(action);
     actions.push(action);
   });
   if (!actions.length) return;
   document.body.appendChild(menu); // avoid toolbar overflow clipping
+  if (parent) {
+    const position = () => {
+      const outer = parent.menu.getBoundingClientRect();
+      const anchor = parent.anchor.getBoundingClientRect();
+      const { width, height } = menu.getBoundingClientRect();
+      const left = Math.max(0, outer.left - width);
+      const top = Math.max(8, Math.min(anchor.top, window.innerHeight - height - 8));
+      menu.style.left = left + 'px';
+      menu.style.top = top + 'px';
+      menu.classList.toggle('tb-tooltip-above', top + height + 80 > window.innerHeight);
+      menu.classList.toggle('tb-tooltip-align-left', left + width / 2 < window.innerWidth / 2);
+    };
+    position();
+    return { menu, anchor: parent.anchor, actions, position, parentBadge };
+  }
   button.classList.toggle('tb-submenu-count-open', menu.classList.contains('has-count'));
   button.classList.add('tb-submenu-active');
   button.setAttribute('aria-haspopup', 'menu');
@@ -803,14 +948,24 @@ function toggleToolbarSubmenu(button, children) {
     x = Math.max(margin, Math.min(x, window.innerWidth-m.width-margin));
     y = Math.max(margin, Math.min(y, window.innerHeight-m.height-margin));
     menu.style.left = x+'px'; menu.style.top = y+'px';
+    child?.position();
   };
-  const outside = e => { if (!menu.contains(e.target) && !button.contains(e.target)) closeToolbarSubmenu(); };
+  const outside = e => { if (!menu.contains(e.target) && !button.contains(e.target) && !child?.menu.contains(e.target)) closeToolbarSubmenu(); };
   const keydown = e => {
-    if (e.key === 'Escape') { e.preventDefault(); closeToolbarSubmenu(); button.focus(); return; }
-    if (!menu.contains(document.activeElement)) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (child) {
+        const anchor = child.anchor;
+        closeChild();
+        anchor.focus();
+      } else { closeToolbarSubmenu(); button.focus(); }
+      return;
+    }
+    const inChild = child?.menu.contains(document.activeElement);
+    if (!inChild && !menu.contains(document.activeElement)) return;
     if (!['ArrowUp','ArrowDown','Home','End'].includes(e.key)) return;
     e.preventDefault();
-    const enabled = actions.filter(a=>!a.disabled);
+    const enabled = (inChild ? child.actions : actions).filter(a=>!a.disabled);
     const current = enabled.indexOf(document.activeElement);
     const next = e.key === 'Home' ? 0 : e.key === 'End' ? enabled.length-1 : (current + (e.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length;
     enabled[next]?.focus();
@@ -822,7 +977,7 @@ function toggleToolbarSubmenu(button, children) {
     window.removeEventListener('resize', position);
     window.removeEventListener('scroll', onScroll, true);
   };
-  toolbarSubmenu = {menu,button,cleanup,parentBadge};
+  toolbarSubmenu = {menu,button,cleanup,parentBadge,closeChild};
   position();
   document.addEventListener('pointerdown', outside, true);
   document.addEventListener('keydown', keydown, true);

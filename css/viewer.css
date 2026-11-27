@@ -573,7 +573,7 @@ body[data-pane="tree"] #siteViewer .viewer .ln.cur, body[data-pane="tree"] #site
   background:transparent;
   color:var(--text-dim);
 }
-#siteViewer .viewer-start:has(.viewer-recents:not([hidden])){align-items:start;padding-top:0}
+#siteViewer .viewer-start:has(.viewer-recents:not([hidden])){align-items:start;padding-top:10px}
 #siteViewer .viewer-start-icon{margin-bottom:12px;color:var(--accent)}
 #siteViewer .viewer-start-icon svg{width:48px;height:48px}
 #siteViewer .viewer-start>div{width:min(100%, 1200px);min-width:0}
@@ -1596,3 +1596,25 @@ html[data-theme="light"] .viewer-text-diff-panel{
   color:inherit;background:color-mix(in srgb,currentColor 22%,transparent);
   text-decoration:underline;text-underline-offset:2px;
 }
+
+/* 固定尺寸的總進度面板，避免檔名長短造成版面跳動。 */
+#siteViewer .viewer-load-panel{box-sizing:border-box;width:560px;max-width:calc(100vw - 32px);padding:20px 24px;text-align:left;pointer-events:none}
+#siteViewer .viewer-load-heading{display:block;font-size:22px;font-weight:600;color:var(--text);line-height:1.5}
+#siteViewer .viewer-load-stage{display:block;margin-top:4px;line-height:1.5}
+#siteViewer .viewer-load-track{display:block;height:22px;margin:14px 0;background:rgba(128,128,128,.25);overflow:hidden;border-radius:3px}
+#siteViewer .viewer-load-fill{display:block;height:100%;background:#35b85a;min-width:0}
+#siteViewer .viewer-load-detail{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.6}
+#siteViewer .viewer-load-elapsed{display:block;margin-top:8px;font-size:12px;line-height:1.6}
+
+#siteViewer .viewer-scan-cancel{position:absolute;z-index:1;inset-block-start:12px;inset-inline-end:12px;display:grid;place-items:center;width:36px;height:36px;padding:0;font-size:26px;line-height:1;pointer-events:auto;cursor:pointer}
+
+#siteViewer dialog.viewer-scan-overlay{position:fixed;inset:0;margin:auto;transform:none;width:560px;max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);box-sizing:border-box;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text-dim);box-shadow:0 6px 24px rgba(0,0,0,.3);pointer-events:auto}
+#siteViewer dialog.viewer-scan-overlay::backdrop{background:rgba(0,0,0,.45)}
+#siteViewer .viewer-scan-overlay[hidden]{display:none}
+
+#siteViewer .viewer-scan-overlay .viewer-load-heading{padding-inline-end:72px}
+
+/* Home 與預覽共用完整的可用高度，拖放覆蓋範圍不再少掉底部。 */
+body[data-view-mode="viewer"]:has(#app-content #siteViewer){box-sizing:border-box;height:100dvh;margin:0;overflow:hidden}
+body[data-view-mode="viewer"] #app-content:has(#siteViewer){flex:1;min-height:0;overflow:hidden}
+#siteViewer .viewer-start{height:100%;min-height:0;overflow:auto}
