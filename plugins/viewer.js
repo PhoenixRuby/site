@@ -430,12 +430,14 @@ registerPlugin('viewer', {
             <button class="btn viewer-copy-source" type="button" hidden>複製內容</button>
             <button class="btn viewer-wrap-source" type="button" aria-pressed="false" hidden>換行</button>
             <button class="btn viewer-text-mode" type="button" hidden>格式化檢視</button>
+            <button class="btn viewer-html-split-toggle" type="button" aria-pressed="false" hidden>並排檢視</button>
             <div class="viewer-font-tools" hidden>
               <button class="btn" type="button" aria-label="縮小文字">A−</button>
               <button class="btn" type="button" aria-label="放大文字">A+</button>
             </div>
           </div>
           <div class="viewer-explorer" hidden></div>
+          <div class="viewer-preview-panes">
           <div class="viewer-source-pane"><pre class="viewer-file-text" tabindex="0">從右側目錄選擇檔案。</pre>
             <div class="viewer-file-find" role="search" aria-label="在此檔案搜尋" hidden>
               <input type="search" aria-label="在此檔案搜尋" placeholder="搜尋此檔案…" autocomplete="off">
@@ -457,7 +459,9 @@ registerPlugin('viewer', {
               <div class="viewer-quick-results" role="listbox" aria-label="符合的檔案"></div>
             </form>
           </dialog>
+          <div class="viewer-preview-divider viewer-source-divider" role="separator" aria-label="調整原始碼與預覽寬度" aria-orientation="vertical" tabindex="0" hidden></div>
           <div class="viewer-formatted" tabindex="0" hidden></div>
+          </div>
           <div class="viewer-playing" hidden>
             <div class="viewer-playing-bar"><span></span><button class="btn" type="button">停止播放</button></div>
           </div>
@@ -515,6 +519,8 @@ registerPlugin('viewer', {
     const workspace = content.querySelector('.viewer-workspace');
     const directory = content.querySelector('.viewer-tree');
     const deletedDirectory = content.querySelector('.viewer-deleted-tree');
+    const directoryScroll = typeof NiceScroll === 'function' ? new NiceScroll(directory) : undefined;
+    const deletedDirectoryScroll = typeof NiceScroll === 'function' ? new NiceScroll(deletedDirectory) : undefined;
     const returnDeleted = content.querySelector('.viewer-change-return');
     const filter = content.querySelector('.viewer-tree-filter');
     const changePanel = content.querySelector('.viewer-change-panel');
@@ -1236,12 +1242,17 @@ registerPlugin('viewer', {
     }
 
     directory.addEventListener('toggle', event => {
-      if (event.target.matches('details[data-folder]')) saveSession();
+      if (!event.target.matches('details[data-folder]')) return;
+      directoryScroll?.updateScrollbar();
+      saveSession();
+    }, true);
+    deletedDirectory.addEventListener('toggle', event => {
+      if (event.target.matches('details[data-deleted-folder]')) deletedDirectoryScroll?.updateScrollbar();
     }, true);
 
     // Build a single virtual tree for any combination of added/modified/deleted files.
     function buildDeletedTree() {
-      deletedDirectory.replaceChildren();
+      deletedDirectory.replaceChildren(...(deletedDirectoryScroll ? [deletedDirectoryScroll.scrollbar] : []));
       const root = { folders: new Map(), files: [] };
       const add = (path, kind) => {
         const parts = path.split('/');
@@ -1371,8 +1382,32 @@ registerPlugin('viewer', {
       setChangeMode('normal');
     });
 
+    function highlightTreeMatches(tree, query) {
+      const pattern = query && new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
+      for (const label of tree.querySelectorAll('.viewer-tree-name')) {
+        const text = label.textContent;
+        const matches = pattern ? [...text.matchAll(pattern)] : [];
+        if (!matches.length) {
+          if (label.firstElementChild) label.textContent = text;
+          continue;
+        }
+        const parts = document.createDocumentFragment();
+        let end = 0;
+        for (const match of matches) {
+          parts.append(text.slice(end, match.index));
+          const mark = document.createElement('mark');
+          mark.textContent = match[0];
+          parts.append(mark);
+          end = match.index + match[0].length;
+        }
+        parts.append(text.slice(end));
+        label.replaceChildren(parts);
+      }
+    }
+
     function filterTree() {
-      const query = filter.value.trim().toLocaleLowerCase();
+      const term = filter.value.trim();
+      const query = term.toLocaleLowerCase();
       if (changeMode === 'selected') {
         deletedDirectory.querySelectorAll('[data-deleted-path]').forEach(row => {
           row.hidden = !row.dataset.deletedPath.toLocaleLowerCase().includes(query);
@@ -1382,6 +1417,8 @@ registerPlugin('viewer', {
           folder.parentElement.hidden = !visible;
           if (query && visible) folder.open = true;
         });
+        highlightTreeMatches(deletedDirectory, term);
+        deletedDirectoryScroll?.updateScrollbar();
         return;
       }
       directory.querySelectorAll('[data-file-path]').forEach(row => {
@@ -1393,6 +1430,8 @@ registerPlugin('viewer', {
         folder.parentElement.hidden = filtering && !folder.querySelector('[data-file-path]:not([hidden])');
         if (filtering && !folder.parentElement.hidden) folder.open = true;
       });
+      highlightTreeMatches(directory, term);
+      directoryScroll?.updateScrollbar();
     }
 
     filter.addEventListener('input', () => {
@@ -2094,7 +2133,7 @@ registerPlugin('viewer', {
 
     wrapSource.addEventListener('click', () => {
       wrapEnabled = !wrapEnabled;
-      if (!formatted.hidden) formatButton.click();
+      if (preview.hidden) formatButton.click();
       renderSourceLayout();
     });
     const fontTools = fileInfo.querySelector('.viewer-font-tools');
@@ -2144,7 +2183,7 @@ registerPlugin('viewer', {
         return;
       }
       goLine.close();
-      if (!formatted.hidden) formatButton.click();
+      if (preview.hidden) formatButton.click();
       if (preview.hidden) return;
       preview.focus({ preventScroll: true });
       selectSourceLine(line - 1, true, true);
@@ -2191,6 +2230,30 @@ registerPlugin('viewer', {
     });
 
     const formatted = content.querySelector('.viewer-formatted');
+    const previewPanes = content.querySelector('.viewer-preview-panes');
+    const sourceDivider = previewPanes.querySelector('.viewer-source-divider');
+    const htmlSplitToggle = fileInfo.querySelector('.viewer-html-split-toggle');
+
+    function setHtmlSplit(split) {
+      previewPanes.classList.toggle('viewer-preview-split', split);
+      sourceDivider.hidden = !split;
+      htmlSplitToggle.setAttribute('aria-pressed', String(split));
+      if (split) preview.hidden = false;
+    }
+    let sourceDividerBound = false;
+    htmlSplitToggle.onclick = async () => {
+      const split = !previewPanes.classList.contains('viewer-preview-split');
+      if (formatButton.disabled) return;
+      const renderVersion = renderTextVersion;
+      if (split && formatted.hidden) await formatButton.onclick();
+      if (renderVersion !== renderTextVersion || formatted.hidden || htmlSplitToggle.hidden) return;
+      if (!sourceDividerBound) {
+        viewerMedia.bindPreviewSplitter(sourceDivider, previewPanes, 'x', '--viewer-source-size', 45, 20, 75);
+        sourceDividerBound = true;
+      }
+      setHtmlSplit(split);
+      preview.hidden = !split;
+    };
     // 搜尋面板上緣拖曳：調整搜尋與預覽／檔案總管的高度比例。
     const searchResizer = content.querySelector('.viewer-search-resizer');
     const searchHeightKey = 'site-viewer-search-height';
@@ -2869,6 +2932,8 @@ registerPlugin('viewer', {
     }
 
     function showSource() {
+      setHtmlSplit(false);
+      htmlSplitToggle.hidden = true;
       activeMedia?.dispose();
       activeMedia = undefined;
       pdfOpenButton.hidden = true;
@@ -2969,10 +3034,12 @@ registerPlugin('viewer', {
       formatButton.hidden = html ? entry.file.size > 10 * 1024 * 1024 :
         !svg && (truncated || !['md', 'markdown', 'json', 'csv', 'tsv', 'log'].includes(extension));
       if (html || svg) formatButton.textContent = html ? 'HTML 預覽' : '圖片預覽';
+      htmlSplitToggle.hidden = !html || formatButton.hidden;
       formatButton.onclick = async event => {
         if (!valid()) return;
         if (!formatted.hidden) {
           showSource();
+          htmlSplitToggle.hidden = !html;
           rememberPreview(entry, { mode: 'source' });
           if (svg) encodingPicker.hidden = false;
           if (html || svg) formatButton.textContent = html ? 'HTML 預覽' : '圖片預覽';
@@ -3285,7 +3352,7 @@ registerPlugin('viewer', {
         return count;
       }
 
-      directory.replaceChildren();
+      directory.replaceChildren(...(directoryScroll ? [directoryScroll.scrollbar] : []));
       treeCursor = undefined;
       filter.value = '';
       selectedButton = undefined;

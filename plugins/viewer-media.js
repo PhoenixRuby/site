@@ -1061,6 +1061,40 @@ const viewerMedia = (() => {
     return root;
   }
 
+  function bindPreviewSplitter(handle, container, axis, property, initial, min, max) {
+    const horizontal = axis === 'x';
+    let value = initial;
+    function set(next) {
+      value = Math.max(min, Math.min(max, Math.round(next)));
+      container.style.setProperty(property, value + '%');
+      handle.setAttribute('aria-valuenow', String(value));
+    }
+    handle.setAttribute('aria-valuemin', String(min));
+    handle.setAttribute('aria-valuemax', String(max));
+    set(initial);
+    handle.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      handle.focus();
+      handle.setPointerCapture(event.pointerId);
+      container.classList.add('viewer-split-dragging');
+    });
+    handle.addEventListener('pointermove', event => {
+      if (!handle.hasPointerCapture(event.pointerId)) return;
+      const bounds = container.getBoundingClientRect();
+      const size = horizontal ? bounds.width : bounds.height;
+      const position = horizontal ? event.clientX - bounds.left : bounds.bottom - event.clientY;
+      if (size) set(position / size * 100);
+    });
+    handle.addEventListener('lostpointercapture', () => container.classList.remove('viewer-split-dragging'));
+    handle.addEventListener('keydown', event => {
+      const more = horizontal ? 'ArrowRight' : 'ArrowUp';
+      const less = horizontal ? 'ArrowLeft' : 'ArrowDown';
+      if (![more, less, 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      set(event.key === 'Home' ? min : event.key === 'End' ? max : value + (event.key === more ? 5 : -5));
+    });
+  }
+
   async function create(file, type, reportError, resolveLocal, onImageDimensions, mediaContext = {}) {
     if (type === 'text/html') {
       const limit = 10 * 1024 * 1024;
@@ -1082,26 +1116,109 @@ const viewerMedia = (() => {
         button.type = 'button';
         button.className = 'btn';
       }
-      const resources = document.createElement('select');
+      const resources = document.createElement('div');
+      resources.className = 'viewer-html-resources';
+      resources.setAttribute('role', 'radiogroup');
       resources.setAttribute('aria-label', '外部資源');
+      const resourceGroup = 'viewer-html-resources-' + crypto.getRandomValues(new Uint32Array(2)).join('-');
+      const resourceOptions = new Map();
       for (const [value, label] of [
-        ['blocked', '外部資源：全部擋掉'], ['cdn', '外部資源：只允許常見 CDN'],
-        ['all', '外部資源：全部允許（有風險）'],
-      ]) resources.add(new Option(label, value));
+        ['blocked', '全部封鎖'], ['cdn', '常見 CDN'], ['all', '全部允許'],
+      ]) {
+        const segment = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'radio';
+        input.name = resourceGroup;
+        input.value = value;
+        input.checked = value === 'blocked';
+        const caption = document.createElement('span');
+        caption.textContent = label;
+        segment.append(input, caption);
+        resources.append(segment);
+        resourceOptions.set(value, input);
+      }
+      const compileLabel = document.createElement('label');
+      compileLabel.className = 'viewer-html-compile';
+      const compile = document.createElement('input');
+      compile.type = 'checkbox';
+      compileLabel.append(compile, '允許即時編譯');
+
+      const consolePanel = document.createElement('details');
+      consolePanel.className = 'viewer-html-console';
+      consolePanel.open = true;
+      consolePanel.hidden = true;
+      const consoleTitle = document.createElement('summary');
+      consoleTitle.textContent = 'Console';
+      const consoleOutput = document.createElement('div');
+      consoleOutput.className = 'viewer-html-console-output';
+      consoleOutput.tabIndex = 0;
+      const consoleLines = document.createElement('div');
+      consoleLines.className = 'viewer-html-console-lines';
+      consoleLines.setAttribute('role', 'log');
+      consoleOutput.append(consoleLines);
+      const consoleScroll = typeof NiceScroll === 'function' ? new NiceScroll(consoleOutput) : undefined;
+      const clearConsole = document.createElement('button');
+      clearConsole.type = 'button';
+      clearConsole.className = 'btn viewer-html-console-clear';
+      clearConsole.textContent = '清除';
+      clearConsole.setAttribute('aria-label', '清除 Console 訊息');
+      clearConsole.addEventListener('click', () => consoleLines.replaceChildren());
+      consolePanel.append(consoleTitle, clearConsole, consoleOutput);
+      const previewBody = document.createElement('div');
+      previewBody.className = 'viewer-html-body';
+      const consoleSplitter = document.createElement('div');
+      consoleSplitter.className = 'viewer-preview-divider viewer-console-divider';
+      consoleSplitter.setAttribute('role', 'separator');
+      consoleSplitter.setAttribute('aria-label', '調整 Console 高度');
+      consoleSplitter.setAttribute('aria-orientation', 'horizontal');
+      consoleSplitter.tabIndex = 0;
+      consoleSplitter.hidden = true;
+      bindPreviewSplitter(consoleSplitter, previewBody, 'y', '--viewer-console-size', 28, 15, 75);
+      const updateConsoleSplitter = () => {
+        consoleSplitter.hidden = consolePanel.hidden || !consolePanel.open;
+      };
+      consolePanel.addEventListener('toggle', updateConsoleSplitter);
+      previewBody.append(frame, consoleSplitter, consolePanel);
+
       const status = document.createElement('div');
       status.className = 'viewer-html-status';
       status.setAttribute('role', 'status');
       let scripts = false;
       let external = 'blocked';
       let version = 0;
+      let activeConsoleToken;
+      const consoleLevels = new Set(['log', 'info', 'debug', 'warn', 'error', 'dir', 'table']);
+      const consoleEvents = new AbortController();
+      window.addEventListener('message', event => {
+        if (!activeConsoleToken || event.source !== frame.contentWindow || event.origin !== 'null') return;
+        const data = event.data;
+        if (data?.type !== 'viewer-html-console' || data.token !== activeConsoleToken ||
+            !consoleLevels.has(data.level) || typeof data.text !== 'string') return;
+        const follow = consoleOutput.scrollHeight - consoleOutput.scrollTop - consoleOutput.clientHeight <= 4;
+        const line = document.createElement('div');
+        line.dataset.level = data.level;
+        line.textContent = '[' + data.level + '] ' + data.text.slice(0, 8000);
+        consoleLines.append(line);
+        if (consoleLines.childElementCount > 300) consoleLines.firstElementChild.remove();
+        if (follow) consoleOutput.scrollTop = consoleOutput.scrollHeight;
+      }, { signal: consoleEvents.signal });
+
       async function update() {
         const request = ++version;
-        const options = { scripts, external };
+        const consoleToken = scripts
+          ? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
+          : undefined;
+        const options = { scripts, external, allowRuntimeCompile: compile.checked, consoleToken };
+        activeConsoleToken = undefined;
+        consolePanel.hidden = !scripts;
+        updateConsoleSplitter();
+        consoleLines.replaceChildren();
         status.textContent = '正在準備預覽…';
         try {
           const source = await viewerText.isolatedHtml(result.text, resolveLocal, typeOf, options);
           if (request !== version) return;
-          frame.setAttribute('sandbox', scripts ? 'allow-scripts' : '');
+          frame.setAttribute('sandbox', options.scripts ? 'allow-scripts' : '');
+          activeConsoleToken = consoleToken;
           frame.srcdoc = source;
           status.textContent = scripts ? '此預覽已允許執行腳本。' :
             '此預覽尚未執行腳本。按「執行腳本」即可啟用。';
@@ -1112,6 +1229,8 @@ const viewerMedia = (() => {
       function updateScriptLabel() {
         scriptButton.textContent = scripts ? '停止腳本' : '▶ 執行腳本';
         scriptButton.setAttribute('aria-pressed', String(scripts));
+        compile.disabled = !scripts;
+        if (!scripts) compile.checked = false;
       }
       updateScriptLabel();
       scriptButton.addEventListener('click', () => {
@@ -1119,20 +1238,69 @@ const viewerMedia = (() => {
         updateScriptLabel();
         update();
       });
-      resources.addEventListener('change', () => {
-        if (resources.value === 'all' && !window.confirm('允許此預覽載入所有網站的外部資源？')) {
-          resources.value = external;
+      let resourceDialog;
+      resources.addEventListener('change', event => {
+        const next = event.target.value;
+        if (next !== 'all') {
+          external = next;
+          update();
           return;
         }
-        external = resources.value;
-        update();
+
+        resourceOptions.get(external).checked = true;
+        if (resourceDialog) return;
+        const dialog = document.createElement('dialog');
+        dialog.className = 'app-dialog';
+        dialog.setAttribute('aria-label', '允許所有外部資源');
+        dialog.innerHTML = `<section class="app-dialog-panel-medium">
+          <header class="app-modal-header">
+            <div class="app-modal-header-info">
+              <h2 class="app-modal-header-title">允許所有外部資源</h2>
+            </div>
+            <button type="button" class="app-modal-header-close" aria-label="關閉">×</button>
+          </header>
+          <div class="app-dialog-body">
+            <p>允許此預覽載入所有網站的外部資源？</p>
+          </div>
+          <footer class="app-dialog-footer">
+            <button type="button" class="btn-reset" autofocus>取消</button>
+            <button type="button" class="btn-confirm">允許載入</button>
+          </footer>
+        </section>`;
+        const close = () => ModalManager.closeDialog(dialog);
+        dialog.querySelector('.app-modal-header-close').onclick = close;
+        dialog.querySelector('.btn-reset').onclick = close;
+        dialog.querySelector('.btn-confirm').onclick = () => {
+          external = next;
+          resourceOptions.get(next).checked = true;
+          close();
+          update();
+        };
+        dialog.addEventListener('close', () => {
+          resourceDialog = undefined;
+          dialog.remove();
+          if (resources.isConnected) resourceOptions.get(external).focus();
+        }, { once: true });
+        resourceDialog = dialog;
+        document.body.append(dialog);
+        ModalManager.showDialog(dialog, close);
       });
       reload.textContent = '重新載入';
       reload.addEventListener('click', update);
-      toolbar.append(scriptButton, resources, reload);
-      container.append(toolbar, status, frame);
+      compile.addEventListener('change', update);
+      toolbar.append(scriptButton, compileLabel, resources, reload);
+      container.append(toolbar, status, previewBody);
       await update();
-      return { node: container, dispose() { version++; frame.removeAttribute('srcdoc'); } };
+      return {
+        node: container,
+        dispose() {
+          version++;
+          consoleEvents.abort();
+          consoleScroll?.destroy();
+          if (resourceDialog) ModalManager.closeDialog(resourceDialog);
+          frame.removeAttribute('srcdoc');
+        },
+      };
     }
 
     if (type === 'application/pdf') {
@@ -1178,5 +1346,5 @@ const viewerMedia = (() => {
     };
   }
 
-  return { typeOf, create };
+  return { typeOf, create, bindPreviewSplitter };
 })();

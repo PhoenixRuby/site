@@ -753,6 +753,7 @@ body:has(#app-content #siteViewer .viewer-workspace:not([hidden])){
 #siteViewer .viewer-tree-name,
 #siteViewer [data-viewer-deleted]>div{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #siteViewer .viewer-tree-name{flex:1}
+#siteViewer .viewer-tree-name mark{background:#ffe18a;color:#191919;border-radius:2px}
 #siteViewer .viewer-tree-count{flex:none;white-space:nowrap;color:var(--muted);font-size:12px}
 #siteViewer .viewer-tree-change:empty{display:none}
 #siteViewer .viewer-tree-change{flex:none;white-space:nowrap;padding:1px 5px;border-radius:4px;background:var(--surface3);color:var(--accent);font-size:11px}
@@ -809,7 +810,17 @@ body:has(#app-content #siteViewer .viewer-workspace:not([hidden])){
 #siteViewer .viewer-image-stage img{position:absolute;inset:0 auto auto 0;width:auto;max-width:none;max-height:none;transform-origin:0 0;pointer-events:none}
 #siteViewer .viewer-image-controls{align-items:center}
 #siteViewer .viewer-html{display:flex;flex-direction:column;width:100%;height:100%}
+#siteViewer .viewer-html-body{display:flex;flex-direction:column;flex:1;min-height:0}
 #siteViewer .viewer-html iframe{flex:1}
+#siteViewer .viewer-preview-panes{display:contents}
+#siteViewer .viewer-preview-panes.viewer-preview-split{display:flex;flex:1;min-height:0;min-width:0}
+#siteViewer .viewer-preview-split>.viewer-source-pane{flex:0 0 var(--viewer-source-size,45%)}
+#siteViewer .viewer-preview-split>.viewer-formatted{min-width:0}
+#siteViewer .viewer-preview-divider{flex:0 0 6px;background:var(--line);touch-action:none}
+#siteViewer .viewer-preview-divider:hover,#siteViewer .viewer-preview-divider:focus-visible{background:var(--accent)}
+#siteViewer .viewer-source-divider{cursor:col-resize}
+#siteViewer .viewer-console-divider{cursor:row-resize}
+#siteViewer .viewer-split-dragging iframe{pointer-events:none}
 #siteViewer .viewer-file-text.viewer-numbered{display:block;padding-inline-start:0}
 #siteViewer .viewer-file-text.viewer-numbered[hidden]{display:none}
 #siteViewer .viewer-line-numbers{position:sticky;left:0;flex:none;align-self:stretch;padding:0 8px 0 12px;box-shadow:inset -1px 0 var(--line);background:var(--bg);color:var(--muted);text-align:right;user-select:none;pointer-events:none}
@@ -818,9 +829,30 @@ body:has(#app-content #siteViewer .viewer-workspace:not([hidden])){
 #siteViewer .viewer-playing[hidden]{display:none}
 #siteViewer .viewer-playing-bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #siteViewer .viewer-playing audio,#siteViewer .viewer-playing video{display:block;width:min(100%,540px);max-height:22dvh;margin:4px auto}
-#siteViewer .viewer-html select{max-width:100%;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+#siteViewer .viewer-html-resources{display:inline-flex;max-width:100%;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+#siteViewer .viewer-html-resources label{position:relative;display:flex;cursor:pointer}
+#siteViewer .viewer-html-resources label+label{border-inline-start:1px solid var(--line)}
+#siteViewer .viewer-html-resources input{position:absolute;width:1px;height:1px;opacity:0}
+#siteViewer .viewer-html-resources span{padding:5px 8px;white-space:nowrap}
+#siteViewer .viewer-html-resources label:first-child span{border-radius:5px 0 0 5px}
+#siteViewer .viewer-html-resources label:last-child span{border-radius:0 5px 5px 0}
+#siteViewer .viewer-html-resources label:hover span{background:var(--hover)}
+#siteViewer .viewer-html-resources input:checked+span{background:var(--accent-soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent)}
+#siteViewer .viewer-html-resources input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
 #siteViewer .viewer-html .viewer-image-controls{flex-wrap:wrap}
 #siteViewer .viewer-html-status{padding:7px 10px;background:var(--accent-soft);color:var(--ink)}
+#siteViewer .viewer-html-compile{display:inline-flex;align-items:center;gap:4px}
+#siteViewer .viewer-html-console{position:relative;flex:none;background:var(--code-bg);color:var(--ink);border-top:1px solid var(--line)}
+#siteViewer .viewer-html-console summary{padding:6px 65px 6px 10px;cursor:pointer}
+#siteViewer .viewer-html-console-clear{position:absolute;inset-block-start:3px;inset-inline-end:8px;padding:2px 8px;font-size:12px}
+#siteViewer .viewer-html-console[open]:not([hidden]){display:flex;flex-direction:column;flex:0 0 var(--viewer-console-size,28%);min-height:52px}
+#siteViewer .viewer-html-console-output{flex:1;min-height:0;overflow:auto;font:12px/1.5 var(--mono)}
+#siteViewer .viewer-formatted .viewer-html-console>.viewer-html-console-output{padding-inline-start:0}
+#siteViewer .viewer-html-console-output.nice-scroll-container{position:relative;scrollbar-width:none}
+#siteViewer .viewer-html-console-output.nice-scroll-container::-webkit-scrollbar{display:none}
+#siteViewer .viewer-html-console-lines>div{padding:3px 10px;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid var(--line)}
+#siteViewer .viewer-html-console-lines>div[data-level="warn"]{background:color-mix(in srgb,#f5b83e 18%,var(--code-bg))}
+#siteViewer .viewer-html-console-lines>div[data-level="error"]{background:color-mix(in srgb,#f05454 19%,var(--code-bg))}
 #siteViewer .viewer-code-contents{display:flex;--viewer-line-fill:color-mix(in srgb,var(--accent) 19%,var(--bg));width:max-content;min-width:100%}
 #siteViewer .viewer-line-numbers{
   z-index:1;
@@ -1258,8 +1290,8 @@ body:has(#app-content #siteViewer .viewer-workspace:not([hidden])){
 #siteViewer .viewer-explorer{display:flex;flex-direction:column;overflow:hidden}
 #siteViewer .viewer-explorer-bar{position:relative;top:auto;flex:0 0 auto}
 #siteViewer .viewer-explorer-grid{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;align-content:start}
-#siteViewer :is(.viewer-explorer-grid,.viewer-file-text).nice-scroll-container{position:relative;scrollbar-width:none}
-#siteViewer :is(.viewer-explorer-grid,.viewer-file-text).nice-scroll-container::-webkit-scrollbar{display:none}
+#siteViewer :is(.viewer-explorer-grid,.viewer-file-text,.viewer-tree).nice-scroll-container{position:relative;scrollbar-width:none}
+#siteViewer :is(.viewer-explorer-grid,.viewer-file-text,.viewer-tree).nice-scroll-container::-webkit-scrollbar{display:none}
 
 /* Quick Open: match the Viewer theme; keep keyboard selection distinct from hover. */
 #siteViewer .viewer-quick-open {

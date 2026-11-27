@@ -72,6 +72,11 @@ registerModal('chat', {
                     <option value="iOS">iOS</option>
                     <option value="Android">Android</option>
                     <option value="Web">Web</option>
+					<option value="Chrome">Chrome</option>
+					<option value="Safari">Safari</option>
+					<option value="Edge">Edge</option>
+					<option value="Firefox">Firefox</option>
+					<option value="Unknown">Unknown</option>
                 </select>
             </div>
 
@@ -246,17 +251,50 @@ registerModal('chat', {
     chatDialog.appendChild(editorDialog);
     const editorFields = document.getElementById('chatEditorFields');
     const editorKeys = [['label','設定名稱'],['url','Base URL'],['clientid','廠商代碼'],['key','金鑰'],['gid','GID'],['version','Version'],['deviceType','DeviceType'],['os_version','OS Version'],['timestamp','Timestamp'],['nonce','IV / nonce（12 字節，留空則隨機產生）']];
+    function attachDeviceSegments(select) {
+      const group = document.createElement('div');
+      group.className = 'chat-device-segments';
+      group.setAttribute('role', 'radiogroup');
+      group.setAttribute('aria-label', 'DeviceType');
+      const radios = Array.from(select.options, option => {
+        const segment = document.createElement('label');
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = select.id + '-segments';
+        radio.value = option.value;
+        const caption = document.createElement('span');
+        caption.textContent = option.textContent;
+        segment.append(radio, caption);
+        group.append(segment);
+        return radio;
+      });
+      const sync = () => {
+        for (const radio of radios) radio.checked = radio.value === select.value;
+      };
+      group.addEventListener('change', ({ target }) => {
+        select.value = target.value;
+        select.dispatchEvent(new Event('input', { bubbles: true }));
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      select.hidden = true;
+      select.after(group);
+      sync();
+      return sync;
+    }
+
+    const syncDeviceSegments = attachDeviceSegments(document.getElementById('deviceType'));
     let editingCardId=null;
     const editorInputs={};
     editorKeys.forEach(([key,label])=>{
-      const wrap=document.createElement('label');wrap.className='chat-editor-field';wrap.dataset.field=key;
+      const wrap=document.createElement(key === 'deviceType' ? 'div' : 'label');wrap.className='chat-editor-field';wrap.dataset.field=key;
       const title=document.createElement('span');title.textContent=label;
       const el=key==='deviceType'?document.createElement('select'):document.createElement('input');
-      if(key==='deviceType') ['iOS','Android','Web'].forEach(v=>{const opt=document.createElement('option');opt.value=v;opt.textContent=v;el.appendChild(opt);});
+      if(key==='deviceType') ['iOS','Android','Web','Chrome', 'Safari', 'Edge', 'Firefox', 'Unknown'].forEach(v=>{const opt=document.createElement('option');opt.value=v;opt.textContent=v;el.appendChild(opt);});
       else {el.type='text';el.autocomplete='off';}
       el.id='chatEditor_'+key;el.className='form-input';
       editorInputs[key]=el;wrap.append(title,el);editorFields.appendChild(wrap);
     });
+    const syncEditorDeviceSegments = attachDeviceSegments(editorInputs.deviceType);
     // The profile name itself is the editable dialog title, rather than a form row.
     const nameRow=editorInputs.label.closest('.chat-editor-field');
     editorInputs.label.setAttribute('aria-label','設定名稱');
@@ -294,6 +332,7 @@ registerModal('chat', {
     function openCardEditor(p){
       editingCardId=p.id;
       editorKeys.forEach(([key])=>{editorInputs[key].value=p[key]||'';});
+      syncEditorDeviceSegments();
       editorAuto.checked=!!p.autoTimestamp;refreshEditorJson();
       document.getElementById('nonce').value=p.nonce||'';
       updateNonceDisplay();
@@ -369,6 +408,7 @@ registerModal('chat', {
       const p=selectedProfile(); if(!p)return;
       applying=true;
       CARD_FIELDS.forEach(k=>{fieldMap[k].value=p[k]||'';});
+      syncDeviceSegments();
       autoCheck.checked=!!p.autoTimestamp;
       applying=false;
       requestUrl.value=p.url||'';
@@ -575,6 +615,7 @@ registerModal('chat', {
         const sel = document.getElementById('deviceType');
         const hasOption = Array.from(sel.options).some(o => o.value === obj.deviceType);
         if (hasOption) sel.value = obj.deviceType; // 只在有此選項時才回填
+        syncDeviceSegments();
       }
 
       if (typeof obj.timestamp === 'number' || typeof obj.timestamp === 'string') {

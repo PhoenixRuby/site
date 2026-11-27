@@ -172,12 +172,93 @@ const viewerText = (() => {
     'stackpath.bootstrapcdn.com', 'maxcdn.bootstrapcdn.com', 'cdn.tailwindcss.com',
   ]);
 
-  async function isolatedHtml(text, resolveLocal, mediaType, { scripts = false, external = 'blocked' } = {}) {
-    const root = await sanitizeHtml(text, {
+  function capturePreviewConsole(token) {
+    const post = parent.postMessage.bind(parent);
+    let remaining = 1000;
+    function format(value, depth = 0) {
+      try {
+        if (typeof value === 'string') return value.slice(0, 2000);
+        if (value instanceof Error) return String(value.stack || value).slice(0, 3000);
+        if (value === null || typeof value !== 'object') return String(value).slice(0, 2000);
+        const array = Array.isArray(value);
+        if (depth >= 2) return array ? '[Array]' : '[Object]';
+        const keys = Object.keys(value);
+        const entries = keys.slice(0, 12).map(key => {
+          const property = Object.getOwnPropertyDescriptor(value, key);
+          const text = property && 'value' in property ? format(property.value, depth + 1) : '[Getter]';
+          return array ? text : key.slice(0, 100) + ': ' + text;
+        });
+        if (keys.length > 12) entries.push('…');
+        return (array ? '[' + entries.join(', ') + ']' : '{' + entries.join(', ') + '}').slice(0, 3000);
+      } catch {
+        return '[無法顯示此值]';
+      }
+    }
+    function send(level, args) {
+      if (remaining <= 0) return;
+      remaining--;
+      const text = remaining === 0 ? '此預覽已達 Console 訊息上限。' :
+        args.slice(0, 16).map(value => format(value)).join(' ').slice(0, 8000);
+      post({ type: 'viewer-html-console', token, level, text }, '*');
+    }
+    for (const method of ['log', 'info', 'debug', 'warn', 'error', 'dir', 'table']) {
+      const original = console[method].bind(console);
+      console[method] = (...args) => {
+        original(...args);
+        send(method, args);
+      };
+    }
+    const originalAssert = console.assert.bind(console);
+    console.assert = (condition, ...args) => {
+      originalAssert(condition, ...args);
+      if (!condition) send('error', ['Assertion failed:', ...args]);
+    };
+    addEventListener('error', event => {
+      if (event.target === window) {
+        const location = event.filename ? event.filename + ':' + event.lineno + ':' + event.colno : '';
+        send('error', [event.error || event.message, location]);
+      } else {
+        const url = event.target.src || event.target.href;
+        if (url) send('error', ['資源載入失敗', url]);
+      }
+    }, true);
+    addEventListener('unhandledrejection', event => {
+      send('error', ['Unhandled promise rejection:', event.reason]);
+    });
+    addEventListener('securitypolicyviolation', event => {
+      send('error', ['Content Security Policy:', event.effectiveDirective, event.blockedURI]);
+    });
+  }
+
+  async function isolatedHtml(text, resolveLocal, mediaType, { scripts = false, external = 'blocked', allowRuntimeCompile = false, consoleToken } = {}) {
+    // DOMPurify's raw-text checks can discard scripts with text-node children.
+    // Keep their source aside while sanitizing their position and attributes.
+    let documentRoot = text;
+    const inlineScripts = new Map();
+    const sourceAttribute = 'data-viewer-inline-script';
+    if (scripts) {
+      documentRoot = new DOMParser().parseFromString(text, 'text/html').documentElement;
+      for (const script of documentRoot.querySelectorAll('script')) {
+        if (script.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
+        script.removeAttribute(sourceAttribute);
+        if (script.hasAttribute('src') || !script.textContent) continue;
+        const key = String(inlineScripts.size);
+        inlineScripts.set(key, script.textContent);
+        script.textContent = '';
+        script.setAttribute(sourceAttribute, key);
+      }
+    }
+    const root = await sanitizeHtml(documentRoot, {
       WHOLE_DOCUMENT: true,
       RETURN_DOM: true,
-      USE_PROFILES: { html: true },
-      ADD_TAGS: scripts ? ['link', 'script'] : ['link'],
+      USE_PROFILES: { html: true, svg: true, svgFilters: true },
+      // Vue's in-DOM compiler needs component tags and template refs in the sanitized document.
+      ADD_TAGS: scripts && allowRuntimeCompile
+        ? name => name === 'link' || name === 'script' || /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/.test(name)
+        : scripts ? ['link', 'script'] : ['link'],
+      ADD_ATTR: scripts && allowRuntimeCompile
+        ? name => name === 'ref' || /^(?:v-[\w-]+(?:[:.]|$)|[:@#])/.test(name)
+        : [],
       FORBID_TAGS: ['base', 'meta', 'iframe', 'frame', 'object', 'embed', 'form', 'audio', 'video', 'source'],
       FORBID_ATTR: ['srcset', 'action', 'formaction', 'ping', 'poster'],
     });
@@ -229,18 +310,33 @@ const viewerText = (() => {
         node.removeAttribute('src');
       }
     }
+    if (scripts && inlineScripts.size) {
+      for (const script of root.querySelectorAll('script[' + sourceAttribute + ']')) {
+        const source = inlineScripts.get(script.getAttribute(sourceAttribute));
+        script.removeAttribute(sourceAttribute);
+        if (source !== undefined && script.namespaceURI === 'http://www.w3.org/1999/xhtml') {
+          script.textContent = source;
+        }
+      }
+    }
     const hosts = external === 'all' ? ' https: http:' :
       external === 'cdn' ? ' ' + [...cdnHosts].map(host => 'https://' + host).join(' ') : '';
     const directives = [
       "default-src 'none'", "connect-src 'none'", "base-uri 'none'", "form-action 'none'",
       "style-src 'unsafe-inline' data:" + hosts, 'img-src data:' + hosts, 'font-src data:' + hosts,
-      scripts ? "script-src 'unsafe-inline' data:" + hosts : "script-src 'none'",
+      scripts ? "script-src 'unsafe-inline'" + (allowRuntimeCompile ? " 'unsafe-eval'" : '') + ' data:' + hosts :
+        "script-src 'none'",
     ];
     const policy = `<meta http-equiv="Content-Security-Policy" content="${directives.join('; ')}">`;
     let head = root.querySelector('head');
     if (!head) {
       head = root.ownerDocument.createElement('head');
       root.prepend(head);
+    }
+    if (scripts && consoleToken) {
+      const bridge = root.ownerDocument.createElement('script');
+      bridge.textContent = `(${capturePreviewConsole.toString()})(${JSON.stringify(consoleToken)});`;
+      head.prepend(bridge);
     }
     head.insertAdjacentHTML('afterbegin', policy);
     return '<!doctype html>' + root.outerHTML;
