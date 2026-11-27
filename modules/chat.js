@@ -1,6 +1,7 @@
 registerModal('chat', {
 
   init() {
+    if (this.open) return;
     /* --- cross-module dependency: lastSecret from QR scanner --- */
     window.chatLastSecret = window.chatLastSecret || '';
     window.setLastSecret = function (s) { window.chatLastSecret = s; };
@@ -48,7 +49,6 @@ registerModal('chat', {
                        class="form-input"
                        id="gid"
                        value="GID71171171171171"
-                       <!-- pattern="^GID[0-9]{14}$" -->
                        title="格式: GID + 14位數字">
                 <span class="validation-message" id="gid-error"></span>
             </div>
@@ -60,7 +60,6 @@ registerModal('chat', {
                        class="form-input"
                        id="version"
                        value="5.64.0(0)"
-                       <!-- pattern="^[\\d]+\\.[\\d]+\\.[\\d]+\\([\\d]+\\)$" -->
                        title="格式: x.xx.x(x)">
                 <span class="validation-message" id="version-error"></span>
             </div>
@@ -87,7 +86,6 @@ registerModal('chat', {
                        class="form-input"
                        id="os_version"
                        value="18.1.1"
-                       <!-- pattern="^[\\d]+\\.[\\d]+\\.[\\d]+$" -->
                        title="格式: x.x.x">
                 <span class="validation-message" id="os_version-error"></span>
             </div>
@@ -167,13 +165,13 @@ registerModal('chat', {
 </dialog>
 `;
     const chatDialog = wrapper.firstElementChild;
-    document.body.appendChild(chatDialog);
+    const byId = id => chatDialog.querySelector('#' + id);
 
     /* Postman-like workspace: operation on top, profile cards below. */
     const modalRoot = chatDialog.querySelector('.chat-modal');
     const cardToolbar = modalRoot.querySelector('.chat-profile-toolbar');
-    const cardStrip = document.getElementById('chatProfileCards');
-    const originalForm = document.getElementById('jsonFormMode');
+    const cardStrip = byId('chatProfileCards');
+    const originalForm = byId('jsonFormMode');
     const oldLeft = originalForm.querySelector('.left-section');
     const oldRight = originalForm.querySelector('.right-section');
     const postman = document.createElement('section');
@@ -191,19 +189,19 @@ registerModal('chat', {
       <div id="chatActions" class="chat-actions"></div>
     `;
     cardToolbar.before(postman);
-    const bodyPreview = document.getElementById('chatBodyPreview');
-    const resultPanel = document.getElementById('chatResponsePanel');
-    const decryptPanel = document.getElementById('chatDecryptPanel');
-    const actions = document.getElementById('chatActions');
+    const bodyPreview = byId('chatBodyPreview');
+    const resultPanel = byId('chatResponsePanel');
+    const decryptPanel = byId('chatDecryptPanel');
+    const actions = byId('chatActions');
     const rightForm = oldRight.querySelector('.json-form');
     // Reuse the original crypto inputs and handlers, but not the editable profile fields.
-    const nonceGroup = document.getElementById('nonce').closest('.form-group');
+    const nonceGroup = byId('nonce').closest('.form-group');
     // Original IV input and its character-by-character validator are moved to the editor.
     nonceGroup.style.display='none';
     const actionButtons = [...oldRight.querySelectorAll('button')];
     // Keep only the primary Encrypt action beside the GET URL.
     // The other three actions sit on a separate row above the tabs.
-    const secondaryActions = document.getElementById('chatSecondaryActions');
+    const secondaryActions = byId('chatSecondaryActions');
     actionButtons.forEach(b => {
       const handler = b.getAttribute('onclick');
       if (handler === 'encrypt()') {
@@ -214,23 +212,23 @@ registerModal('chat', {
         actions.appendChild(b);
       }
     });
-    resultPanel.append(document.getElementById('result'),document.getElementById('urlparam'));
-    decryptPanel.append(document.querySelector('label[for="ciphertext"]'),document.getElementById('ciphertext'));
+    resultPanel.append(byId('result'),byId('urlparam'));
+    decryptPanel.append(chatDialog.querySelector('label[for="ciphertext"]'),byId('ciphertext'));
     originalForm.style.display='none'; // Keep original fields and validators as internal state.
-    const requestUrl = document.getElementById('chatRequestUrl');
+    const requestUrl = byId('chatRequestUrl');
     const tabs = [...postman.querySelectorAll('.chat-tab')];
     function selectTab(name){
       tabs.forEach(b=>b.classList.toggle('active',b.dataset.panel===name));
-      document.getElementById('chatBodyPanel').hidden=name!=='body';
+      byId('chatBodyPanel').hidden=name!=='body';
       resultPanel.hidden=name!=='response';
       decryptPanel.hidden=name!=='decrypt';
     }
     tabs.forEach(b=>b.addEventListener('click',()=>selectTab(b.dataset.panel)));
-    document.getElementById('chatRequestSend').addEventListener('click',()=>window.encrypt());
+    byId('chatRequestSend').addEventListener('click',()=>window.encrypt());
     // Keep decrypt input visible when switching to the decrypt tab.
     const originalDecrypt = actionButtons.find(b=>b.getAttribute('onclick')==='decrypt()');
     originalDecrypt?.addEventListener('click',()=>selectTab('decrypt'));
-    document.getElementById('chatRequestSend').addEventListener('click',()=>selectTab('response'));
+    byId('chatRequestSend').addEventListener('click',()=>selectTab('response'));
     // A separate edit dialog: no shared visible fields with the request workspace.
     const editorDialog = document.createElement('dialog');
     editorDialog.className = 'app-dialog chat-editor-dialog';
@@ -249,7 +247,7 @@ registerModal('chat', {
       <footer class="app-dialog-footer"><button type="button" class="btn-reset" id="chatEditorCancel">取消</button><button type="button" class="btn-confirm" id="chatEditorSave">儲存設定</button></footer>
     </div>`;
     chatDialog.appendChild(editorDialog);
-    const editorFields = document.getElementById('chatEditorFields');
+    const editorFields = byId('chatEditorFields');
     const editorKeys = [['label','設定名稱'],['url','Base URL'],['clientid','廠商代碼'],['key','金鑰'],['gid','GID'],['version','Version'],['deviceType','DeviceType'],['os_version','OS Version'],['timestamp','Timestamp'],['nonce','IV / nonce（12 字節，留空則隨機產生）']];
     function attachDeviceSegments(select) {
       const group = document.createElement('div');
@@ -282,11 +280,11 @@ registerModal('chat', {
       return sync;
     }
 
-    const syncDeviceSegments = attachDeviceSegments(document.getElementById('deviceType'));
+    const syncDeviceSegments = attachDeviceSegments(byId('deviceType'));
     let editingCardId=null;
     const editorInputs={};
     editorKeys.forEach(([key,label])=>{
-      const wrap=document.createElement(key === 'deviceType' ? 'div' : 'label');wrap.className='chat-editor-field';wrap.dataset.field=key;
+      const wrap=document.createElement(key === 'deviceType' || key === 'timestamp' ? 'div' : 'label');wrap.className='chat-editor-field';wrap.dataset.field=key;
       const title=document.createElement('span');title.textContent=label;
       const el=key==='deviceType'?document.createElement('select'):document.createElement('input');
       if(key==='deviceType') ['iOS','Android','Web','Chrome', 'Safari', 'Edge', 'Firefox', 'Unknown'].forEach(v=>{const opt=document.createElement('option');opt.value=v;opt.textContent=v;el.appendChild(opt);});
@@ -300,25 +298,33 @@ registerModal('chat', {
     editorInputs.label.setAttribute('aria-label','設定名稱');
     editorInputs.label.placeholder='輸入設定名稱';
     editorInputs.label.className = 'chat-editor-title-input';
-    document.getElementById('chatRenameTitle').addEventListener('click', () => editorInputs.label.focus());
-    document.getElementById('chatEditorTitle').prepend(editorInputs.label);
+    byId('chatRenameTitle').addEventListener('click', () => editorInputs.label.focus());
+    byId('chatEditorTitle').prepend(editorInputs.label);
     nameRow.remove();
     // Reuse the original IV display and hint, retaining the original validation visuals.
     const editorJson=document.createElement('pre');editorJson.className='chat-editor-json';editorJson.id='chatEditorJson';editorFields.appendChild(editorJson);
     const ivPreview=document.createElement('div');ivPreview.className='chat-editor-iv';
-    ivPreview.append(document.getElementById('nonce-display'),document.getElementById('nonce-hint'));
+    ivPreview.append(byId('nonce-display'),byId('nonce-hint'));
     editorFields.appendChild(ivPreview);
     editorInputs.nonce.addEventListener('input',()=>{
-      document.getElementById('nonce').value=editorInputs.nonce.value;
+      byId('nonce').value=editorInputs.nonce.value;
       updateNonceDisplay();
     });
     const autoLabel=document.createElement('label');autoLabel.className='chat-editor-check';
-    autoLabel.innerHTML='<input type="checkbox" id="chatEditorAuto"> 自動時間（加密時使用當下時間，不儲存時間值）';
-    editorInputs.timestamp.closest('.chat-editor-field').appendChild(autoLabel);
-    const editorAuto=document.getElementById('chatEditorAuto');
+    autoLabel.title='加密時使用當下時間，不儲存時間值';
+    autoLabel.innerHTML='<input type="checkbox" role="switch" id="chatEditorAuto"><span class="chat-auto-track" aria-hidden="true"></span><span>自動時間</span>';
+    const timestampRow = editorInputs.timestamp.closest('.chat-editor-field');
+    timestampRow.firstElementChild.remove();
+    const timestampLabel = document.createElement('label');
+    timestampLabel.htmlFor = editorInputs.timestamp.id;
+    timestampLabel.className = 'chat-timestamp-label';
+    timestampLabel.textContent = 'Timestamp';
+    timestampRow.prepend(timestampLabel);
+    timestampRow.appendChild(autoLabel);
+    const editorAuto=byId('chatEditorAuto');
     function refreshEditorJson(){
       const body={gid:editorInputs.gid.value,version:editorInputs.version.value,deviceType:editorInputs.deviceType.value,os_version:editorInputs.os_version.value,timestamp:editorInputs.timestamp.value};
-      document.getElementById('chatEditorJson').textContent=JSON.stringify(body,null,2);
+      byId('chatEditorJson').textContent=JSON.stringify(body,null,2);
     }
     editorKeys.forEach(([key])=>editorInputs[key].addEventListener(key==='deviceType'?'change':'input',refreshEditorJson));
     function closeEditor() {
@@ -326,15 +332,15 @@ registerModal('chat', {
       editingCardId = null;
       applyProfile();
     }
-    document.getElementById('chatEditorClose').addEventListener('click',closeEditor);
-    document.getElementById('chatEditorCancel').addEventListener('click',closeEditor);
+    byId('chatEditorClose').addEventListener('click',closeEditor);
+    byId('chatEditorCancel').addEventListener('click',closeEditor);
     editorDialog.addEventListener('click', e => { if (e.target === editorDialog) closeEditor(); });
     function openCardEditor(p){
       editingCardId=p.id;
       editorKeys.forEach(([key])=>{editorInputs[key].value=p[key]||'';});
       syncEditorDeviceSegments();
       editorAuto.checked=!!p.autoTimestamp;refreshEditorJson();
-      document.getElementById('nonce').value=p.nonce||'';
+      byId('nonce').value=p.nonce||'';
       updateNonceDisplay();
       ModalManager.showDialog(editorDialog, closeEditor);
       editorInputs.label.focus();
@@ -376,7 +382,7 @@ registerModal('chat', {
     let environmentData = loadProfiles();
     window.addEventListener('chat-profiles-imported', () => { environmentData = loadProfiles(); renderCards(); applyProfile(); clearOutput(); });
     const selectedProfile = () => environmentData.profiles.find(p=>p.id===environmentData.selectedId) || environmentData.profiles[0];
-    const cardsHolder = document.getElementById('chatProfileCards');
+    const cardsHolder = byId('chatProfileCards');
     const menu = document.createElement('div');
     menu.className = 'chat-context-menu card-ctx-menu'; menu.style.display = 'none';
     menu.addEventListener('click', e => e.stopPropagation());
@@ -387,9 +393,8 @@ registerModal('chat', {
       closeMenu();
       ModalManager.closeDialog(chatDialog);
     }
-    document.getElementById('chatCloseBtn').addEventListener('click', closeChat);
+    byId('chatCloseBtn').addEventListener('click', closeChat);
     chatDialog.addEventListener('click', e => { if (e.target === chatDialog) closeChat(); });
-    this.open = () => ModalManager.showDialog(chatDialog, closeChat);
     document.addEventListener('click', closeMenu);
     document.addEventListener('keydown', e=>{if(e.key==='Escape')closeMenu();});
     function persistProfiles() {
@@ -398,11 +403,11 @@ registerModal('chat', {
       catch(e){alert('設定無法儲存：'+e.message);}
     }
     // 將金鑰移到左側，與其他卡片設定放在一起。
-    const keyGroup = document.getElementById('key').closest('.form-group');
+    const keyGroup = byId('key').closest('.form-group');
     // Encryption key stays in the internal form; edited only in the separate card dialog.
-    const baseInput = document.getElementById('chatBaseUrl');
-    const fieldMap = {nonce:document.getElementById('nonce'),url:baseInput,clientid:document.getElementById('clientid'),key:document.getElementById('key'),gid:document.getElementById('gid'),version:document.getElementById('version'),deviceType:document.getElementById('deviceType'),os_version:document.getElementById('os_version'),timestamp:document.getElementById('timestamp')};
-    const autoCheck = document.getElementById('chatAutoTimestamp');
+    const baseInput = byId('chatBaseUrl');
+    const fieldMap = {nonce:byId('nonce'),url:baseInput,clientid:byId('clientid'),key:byId('key'),gid:byId('gid'),version:byId('version'),deviceType:byId('deviceType'),os_version:byId('os_version'),timestamp:byId('timestamp')};
+    const autoCheck = byId('chatAutoTimestamp');
     let applying = false;
     function applyProfile() {
       const p=selectedProfile(); if(!p)return;
@@ -450,7 +455,7 @@ registerModal('chat', {
       const p=environmentData.profiles.find(x=>x.id===id);if(!p)return;
       openCardEditor(p);
     }
-    document.getElementById('chatEditorSave').addEventListener('click',()=>{
+    byId('chatEditorSave').addEventListener('click',()=>{
       const p=environmentData.profiles.find(x=>x.id===editingCardId);if(!p)return;
       const values=Object.fromEntries(editorKeys.map(([key])=>[key,editorInputs[key].value.trim()]));
       if(!values.label||!/^https?:\/\/\S+$/i.test(values.url)||!values.clientid||!values.key){alert('名稱、http(s) Base URL、廠商代碼與金鑰不得空白。');return;}
@@ -464,7 +469,7 @@ registerModal('chat', {
       environmentData.selectedId=p.id;
       persistProfiles();renderCards();applyProfile();clearOutput();closeEditor();
     });
-    function clearOutput(){document.getElementById('result').textContent='';document.getElementById('urlparam').textContent='';document.getElementById('ciphertext').value='';}
+    function clearOutput(){byId('result').textContent='';byId('urlparam').textContent='';byId('ciphertext').value='';}
     function uniqueLabel(name){let i=1;while(environmentData.profiles.some(p=>p.label===name+' ('+i+')'))i++;return name+' ('+i+')';}
     function copyCard(id){
       const original=environmentData.profiles.find(p=>p.id===id);if(!original)return;
@@ -479,7 +484,7 @@ registerModal('chat', {
       if(environmentData.selectedId===id)environmentData.selectedId=environmentData.profiles[0].id;
       persistProfiles();renderCards();applyProfile();clearOutput();
     }
-    document.getElementById('chatAddCard').addEventListener('click',()=>{
+    byId('chatAddCard').addEventListener('click',()=>{
       const p={...clone(DEFAULT_CARD),id:uid(),label:uniqueLabel('新設定')};
       environmentData.profiles.push(p);
       environmentData.selectedId=p.id;
@@ -545,8 +550,8 @@ registerModal('chat', {
       return Date.UTC(+y, +M - 1, +d, +H, +m, +S); // milliseconds since epoch (UTC)
     }
 
-    const tsInput = document.getElementById('timestamp');
-    const tsErr = document.getElementById('timestamp-error');
+    const tsInput = byId('timestamp');
+    const tsErr = byId('timestamp-error');
 
     tsInput.addEventListener('input', () => {
       // 只允許數字
@@ -579,9 +584,9 @@ registerModal('chat', {
     // 切換輸入模式
     function toggleInputMode() {
       isFormMode = !isFormMode;
-      const formMode = document.getElementById('jsonFormMode');
-      const textMode = document.getElementById('plaintext');
-      const toggleBtn = document.querySelector('.toggle-mode');
+      const formMode = byId('jsonFormMode');
+      const textMode = byId('plaintext');
+      const toggleBtn = chatDialog.querySelector('.toggle-mode');
 
       if (isFormMode) {
         formMode.style.display = 'block';
@@ -607,19 +612,19 @@ registerModal('chat', {
     }
 
     function fillFormFromJson(obj) {
-      if (typeof obj.gid === 'string') document.getElementById('gid').value = obj.gid;
-      if (typeof obj.version === 'string') document.getElementById('version').value = obj.version;
-      if (typeof obj.os_version === 'string') document.getElementById('os_version').value = obj.os_version;
+      if (typeof obj.gid === 'string') byId('gid').value = obj.gid;
+      if (typeof obj.version === 'string') byId('version').value = obj.version;
+      if (typeof obj.os_version === 'string') byId('os_version').value = obj.os_version;
 
       if (typeof obj.deviceType === 'string') {
-        const sel = document.getElementById('deviceType');
+        const sel = byId('deviceType');
         const hasOption = Array.from(sel.options).some(o => o.value === obj.deviceType);
         if (hasOption) sel.value = obj.deviceType; // 只在有此選項時才回填
         syncDeviceSegments();
       }
 
       if (typeof obj.timestamp === 'number' || typeof obj.timestamp === 'string') {
-        document.getElementById('timestamp').value = String(obj.timestamp);
+        byId('timestamp').value = String(obj.timestamp);
       }
     }
 
@@ -629,18 +634,18 @@ registerModal('chat', {
         if (!validateAll()) {
           return null; // 驗證失敗返回 null
         }
-        const tsRaw = document.getElementById('timestamp').value.trim();
+        const tsRaw = byId('timestamp').value.trim();
         const timestamp = /^\d+$/.test(tsRaw) ? Number(tsRaw) : tsRaw;
 
         return JSON.stringify({
-          gid: document.getElementById('gid').value,
-          version: document.getElementById('version').value,
-          deviceType: document.getElementById('deviceType').value,
-          os_version: document.getElementById('os_version').value,
+          gid: byId('gid').value,
+          version: byId('version').value,
+          deviceType: byId('deviceType').value,
+          os_version: byId('os_version').value,
           timestamp
         });
       } else {
-        const raw = document.getElementById('plaintext').value.trim();
+        const raw = byId('plaintext').value.trim();
         try {
           return JSON.stringify(JSON.parse(raw)); // 單行、無多餘空白
         } catch {
@@ -657,23 +662,23 @@ registerModal('chat', {
     function updatePreview() {
       if (!isFormMode) return;
 
-      const gid = document.getElementById('gid').value;
-      const version = document.getElementById('version').value;
-      const deviceType = document.getElementById('deviceType').value;
-      const os_version = document.getElementById('os_version').value;
-      const tsRaw = document.getElementById('timestamp').value.trim();
+      const gid = byId('gid').value;
+      const version = byId('version').value;
+      const deviceType = byId('deviceType').value;
+      const os_version = byId('os_version').value;
+      const tsRaw = byId('timestamp').value.trim();
       const timestamp = /^\d+$/.test(tsRaw) ? Number(tsRaw) : tsRaw;
 
       const jsonObj = { gid, version, deviceType, os_version, timestamp };
       const jsonString = JSON.stringify(jsonObj, null, 2);
-      document.getElementById('jsonPreview').textContent = jsonString;
+      byId('jsonPreview').textContent = jsonString;
       bodyPreview.textContent=jsonString;
     }
 
     // 驗證單一欄位
     function validateField(fieldId) {
-      const field = document.getElementById(fieldId);
-      const errorElement = document.getElementById(fieldId + '-error');
+      const field = byId(fieldId);
+      const errorElement = byId(fieldId + '-error');
       const validator = validators[fieldId];
 
       if (validator && !validator.pattern.test(field.value)) {
@@ -694,8 +699,8 @@ registerModal('chat', {
       let isValid = true;
       // 已停用的三個欄位不顯示舊版錯誤狀態。
       ['gid', 'version', 'os_version'].forEach(fieldId => {
-        document.getElementById(fieldId)?.classList.remove('error');
-        const error = document.getElementById(fieldId + '-error');
+        byId(fieldId)?.classList.remove('error');
+        const error = byId(fieldId + '-error');
         if (error) error.textContent = '';
       });
       Object.keys(validators).forEach(fieldId => {
@@ -730,7 +735,7 @@ registerModal('chat', {
     // 清除 GID 函數
     function clearGID() {
       const p=selectedProfile();if(!p)return;
-      p.gid='';document.getElementById('gid').value='';
+      p.gid='';byId('gid').value='';
       persistProfiles();updatePreview();
       alert('此卡片的 GID 已清除，下次另開視窗時會重新生成。');
     }
@@ -742,7 +747,7 @@ registerModal('chat', {
       let num=0n;for(const b of bytes)num=(num*256n)+BigInt(b);
       const gid='GID'+(num%(10n**14n)).toString().padStart(14,'0');
       if(p){p.gid=gid;persistProfiles();}
-      document.getElementById('gid').value=gid;
+      byId('gid').value=gid;
       updatePreview();return gid;
     }
 
@@ -751,9 +756,9 @@ registerModal('chat', {
       const tab=window.open('about:blank','_blank');
       if(!tab){alert('瀏覽器阻擋了新視窗，請允許彈出視窗。');return;}
       try {
-        if(!document.getElementById('gid').value.trim())await generateDeviceGID();
+        if(!byId('gid').value.trim())await generateDeviceGID();
         const ok=await encrypt();
-        const url=document.getElementById('urlparam').textContent.trim();
+        const url=byId('urlparam').textContent.trim();
         if(!ok || !url)throw new Error('加密或 URL 生成失敗');
         tab.location.href=url;
       }catch(error){tab.close();alert('執行錯誤：'+error.message);}
@@ -764,9 +769,9 @@ registerModal('chat', {
     async function encrypt() {
       try {
         // 只有勾選時，一般「加密」才自動更新時間戳；「另開視窗」仍維持原本的自動更新行為。
-        if (document.getElementById('chatAutoTimestamp')?.checked) {
-          document.getElementById('timestamp').value = nowTimestamp14();
-          selectedProfile().timestamp = document.getElementById('timestamp').value;
+        if (byId('chatAutoTimestamp')?.checked) {
+          byId('timestamp').value = nowTimestamp14();
+          selectedProfile().timestamp = byId('timestamp').value;
           updatePreview();
         }
         // 獲取明文
@@ -776,14 +781,14 @@ registerModal('chat', {
           return;
         }
 
-        const urlparam = document.getElementById('urlparam');
-        const clientid = document.getElementById('clientid').value;
+        const urlparam = byId('urlparam');
+        const clientid = byId('clientid').value;
         const baseurl = getBaseUrl();
 
-        const result = document.getElementById('result');
-        const ciphertext = document.getElementById('ciphertext');
-        let key = document.getElementById('key').value;
-        const nonceInput = document.getElementById('nonce').value;
+        const result = byId('result');
+        const ciphertext = byId('ciphertext');
+        let key = byId('key').value;
+        const nonceInput = byId('nonce').value;
 
         if (!key) throw new Error('請先輸入金鑰');
         // Adjust key length
@@ -829,7 +834,7 @@ registerModal('chat', {
         // Convert to base64
         const base64Encrypted = btoa(String.fromCharCode.apply(null, combinedArray));
 
-        document.getElementById('ciphertext').value = base64Encrypted;
+        byId('ciphertext').value = base64Encrypted;
         result.textContent = `加密結果: ${base64Encrypted}`;
 
         if (!/^https?:\/\//i.test(baseurl)) throw new Error('Base URL 必須為 http(s) 網址');
@@ -843,10 +848,10 @@ registerModal('chat', {
 
     async function decrypt() {
       try {
-        const result = document.getElementById('result');
-        const cipherText = document.getElementById('ciphertext').value;
-        let key = document.getElementById('key').value;
-        { const el=document.getElementById('step-2-1-description'); if(el)el.textContent=cipherText; }
+        const result = byId('result');
+        const cipherText = byId('ciphertext').value;
+        let key = byId('key').value;
+        { const el=byId('step-2-1-description'); if(el)el.textContent=cipherText; }
         if (!key) throw new Error('請先輸入金鑰');
         // Adjust key length
         const adjustedKey = adjustKey(key);
@@ -860,14 +865,14 @@ registerModal('chat', {
         const authTag = combinedArray.slice(combinedArray.length - 16);
 
         const ivHex = Array.from(nonce).map(byte => byte.toString(16).padStart(2, '0')).join('');
-        { const el=document.getElementById('step-2-2-description'); if(el)el.textContent=ivHex; }
+        { const el=byId('step-2-2-description'); if(el)el.textContent=ivHex; }
         // 顯示驗證標籤
         const authTagHex = Array.from(authTag).map(byte => byte.toString(16).padStart(2, '0')).join('');
-        { const el=document.getElementById('step-2-3-description'); if(el)el.textContent=authTagHex; }
+        { const el=byId('step-2-3-description'); if(el)el.textContent=authTagHex; }
 
         // 顯示加密資料
         const encryptedDataHex = Array.from(encryptedData).map(byte => byte.toString(16).padStart(2, '0')).join('');
-        { const el=document.getElementById('step-2-4-description'); if(el)el.textContent=encryptedDataHex; }
+        { const el=byId('step-2-4-description'); if(el)el.textContent=encryptedDataHex; }
 
         // Perform decryption
         const cryptoKey = await crypto.subtle.importKey(
@@ -886,7 +891,7 @@ registerModal('chat', {
         const decoder = new TextDecoder();
         const decryptedText = decoder.decode(decrypted);
 
-        { const el=document.getElementById('step-2-5-description'); if(el)el.textContent=decryptedText; }
+        { const el=byId('step-2-5-description'); if(el)el.textContent=decryptedText; }
 
         result.textContent = `解密結果: ${decryptedText}`;
       } catch (error) {
@@ -895,12 +900,12 @@ registerModal('chat', {
     }
 
     function updateNonceDisplay() {
-      const input = document.getElementById('nonce').value;
+      const input = byId('nonce').value;
       const validPart = input.slice(0, 12);  // 取前 12 字元（有效部分）
       const extraPart = input.slice(12);     // 取超過的部分（無效）
       const missingCount = 12 - validPart.length; // 計算不足的字元數
-      const validNonce = document.getElementById('valid-nonce');
-      const extraNonce = document.getElementById('extra-nonce');
+      const validNonce = byId('valid-nonce');
+      const extraNonce = byId('extra-nonce');
       // 清空舊的內容
       validNonce.innerHTML = '';
       extraNonce.innerHTML = '';
@@ -930,7 +935,7 @@ registerModal('chat', {
         extraNonce.appendChild(span);
       });
       // 更新提示訊息
-      const hint = document.getElementById('nonce-hint');
+      const hint = byId('nonce-hint');
       if (missingCount == 12 ) {
         hint.innerHTML = `<span class="information-text">將採隨機自動生成進行填充</span>`;
       } else if (missingCount > 0) {
@@ -946,13 +951,13 @@ registerModal('chat', {
     updateNonceDisplay();
 
     // 監聽 input 變化
-    document.getElementById('nonce').addEventListener('input', updateNonceDisplay);
+    byId('nonce').addEventListener('input', updateNonceDisplay);
 
-    document.getElementById('gid').addEventListener('input', updatePreview);
-    document.getElementById('version').addEventListener('input', updatePreview);
-    document.getElementById('deviceType').addEventListener('input', updatePreview);
-    document.getElementById('os_version').addEventListener('input', updatePreview);
-    document.getElementById('timestamp').addEventListener('input', updatePreview);
+    byId('gid').addEventListener('input', updatePreview);
+    byId('version').addEventListener('input', updatePreview);
+    byId('deviceType').addEventListener('input', updatePreview);
+    byId('os_version').addEventListener('input', updatePreview);
+    byId('timestamp').addEventListener('input', updatePreview);
 
     function nowTimestamp14(tz = 'Asia/Taipei') {
       const parts = Object.fromEntries(
@@ -965,13 +970,13 @@ registerModal('chat', {
     }
 
     // timestamp 每次開啟頁面重新取得；不持久化產生值。
-    document.getElementById('timestamp').value='';
+    byId('timestamp').value='';
     if (selectedProfile()) selectedProfile().timestamp='';
     updatePreview();
 
     // 讓 #urlparam 一點就複製內容
     (function enableUrlParamCopy() {
-      const el = document.getElementById('urlparam');
+      const el = byId('urlparam');
       if (!el) return;
 
       el.style.cursor = 'pointer';
@@ -1016,6 +1021,8 @@ registerModal('chat', {
     window.clearGID = clearGID;
     window.encrypt_open = encrypt_open;
     window.toggleInputMode = toggleInputMode;
+    document.body.appendChild(chatDialog);
+    this.open = () => ModalManager.showDialog(chatDialog, closeChat);
   },
   createTrigger(value) {
     const link = document.createElement('a');
