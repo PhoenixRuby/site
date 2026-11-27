@@ -2,6 +2,17 @@
   'use strict';
 
   const itemLabels = { link: '網址', user: '帳號', key: '金鑰', totp: 'TOTP 種子', db: 'DB', ssh: 'SSH' };
+  const entryLabels = { chat: 'Chat', wsl: 'WSL Guide', cicd: 'CI/CD Guide' };
+
+  function shareableFields(item) {
+    const guide = item?.guide || (item?.modal === 'wsl' || item?.modal === 'cicd' ? item.modal : '');
+    if (guide) return guide === 'wsl' || guide === 'cicd' ? { guide } : {};
+    if (item?.modal) return item.modal === 'chat' ? { modal: 'chat' } : {};
+    return Object.fromEntries(Object.keys(itemLabels)
+      .filter(field => typeof item?.[field] === 'string' && item[field])
+      .map(field => [field, item[field]]));
+  }
+
   const cards = () => window.plugins.card.getShareCards();
   const { element, button, createDialog, showReceived } = DriveShareUI;
   const share = createDriveShare({
@@ -39,11 +50,10 @@
     const itemlist = (card.itemlist || []).map(group => ({
       name: String(group.name ?? ''),
       item: (group.item || []).flatMap(item => {
-        if (item.modal) return [];
         const id = item._cardShareItemId || draftIds.get(item);
-        return Object.keys(itemLabels).flatMap(field => {
+        return Object.entries(shareableFields(item)).flatMap(([field, value]) => {
           const chosen = selected.has(field) || (!item._hidden && id && selected.has(id + ':' + field));
-          return chosen && typeof item[field] === 'string' && item[field] ? [{ [field]: item[field] }] : [];
+          return chosen ? [{ [field]: value }] : [];
         });
       })
     })).filter(group => group.item.length);
@@ -71,12 +81,12 @@
     content.className = 'list-content';
     const toggles = [];
 
-    function addToggle(parent, item, group, field) {
+    function addToggle(parent, item, group, field, value) {
       const groupName = group.name || '未命名群組';
       const label = element('label', '', parent);
       label.className = field === 'totp' ? 'card-share-pick card-share-pick-totp' : 'card-share-pick';
       label.classList.add('has-tooltip');
-      label.dataset.tooltip = groupName + ' · ' + itemLabels[field];
+      label.dataset.tooltip = groupName + ' · ' + (itemLabels[field] || entryLabels[value]);
       const input = element('input', '', label);
       input.type = 'checkbox';
       input.setAttribute('aria-label', card.title + ' · ' + label.dataset.tooltip);
@@ -87,7 +97,7 @@
         face.classList.add('cm-draft-totp');
         for (let index = 0; index < 6; index++) element('span', '•', face);
       } else {
-        face.innerHTML = resolveIcon(field);
+        face.innerHTML = resolveIcon(field === 'modal' || field === 'guide' ? value : field);
       }
       element('i', '✓', face).className = 'card-share-pick-mark';
       toggles.push({ group, field, selector: shareItemId(item) + ':' + field, input });
@@ -96,19 +106,18 @@
     const secrets = [];
     for (const group of card.itemlist || []) {
       const groupName = group.name || '未命名群組';
-      const items = (group.item || []).flatMap(item => item._hidden || item.modal ? [] :
-        Object.keys(itemLabels).filter(field => typeof item[field] === 'string' && item[field])
-          .map(field => ({ item, field })));
+      const items = (group.item || []).flatMap(item => item._hidden ? [] :
+        Object.entries(shareableFields(item)).map(([field, value]) => ({ item, field, value })));
       if (!items.length) continue;
       const list = element('ul', '', content);
       list.className = 'item-group';
       list.dataset.area = groupName;
-      for (const { item, field } of items) {
+      for (const { item, field, value } of items) {
         if (field === 'totp') {
           secrets.push({ item, group });
           continue;
         }
-        addToggle(element('li', '', list), item, group, field);
+        addToggle(element('li', '', list), item, group, field, value);
       }
       if (!list.children.length) list.remove();
     }
@@ -605,8 +614,8 @@
       const section = element('section', '', box);
       element('h4', String(group.name || '未命名群組'), section);
       for (const item of group.item || []) {
-        for (const [key, label] of Object.entries(itemLabels)) {
-          if (typeof item[key] !== 'string') continue;
+        for (const [key, fieldValue] of Object.entries(shareableFields(item))) {
+          const label = itemLabels[key] || (key === 'guide' ? '操作指南' : '模組');
           const row = element('div', '', section);
           row.className = 'card-receive-field';
           element('span', label, row);
@@ -628,7 +637,7 @@
             anchor.href = url.href;
             anchor.target = '_blank';
             anchor.rel = 'noopener noreferrer';
-          } else value.append(item[key]);
+          } else value.append(key === 'modal' || key === 'guide' ? entryLabels[fieldValue] : fieldValue);
         }
       }
     }
@@ -648,8 +657,7 @@
       icon: sharedIcon(card?.icon),
       itemlist: (card?.itemlist || []).filter(group => Array.isArray(group?.item)).map(group => ({
         name: String(group.name ?? ''),
-        item: group.item.map(item => Object.fromEntries(Object.keys(itemLabels)
-          .filter(key => typeof item?.[key] === 'string').map(key => [key, item[key]])))
+        item: group.item.map(shareableFields).filter(item => Object.keys(item).length)
       }))
     };
   }
