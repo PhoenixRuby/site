@@ -345,9 +345,12 @@ const AccountStorage = (() => {
 
     for (const key of new Set([...localValues.keys(), ...cloudValues.keys()])) {
       if (handled.has(key) || localValues.get(key) === cloudValues.get(key)) continue;
-      if (onlyVersionedMatches) continue;
+      const guideId = /^guide_([a-z0-9_-]+)_v1$/i.exec(key)?.[1];
+      const modalSetting = guideId || /^(?:chat_|wsl_|cicd_)/.test(key);
+      if (onlyVersionedMatches && !modalSetting) continue;
+      const guideTitle = { wsl: 'WSL 操作指南', cicd: 'CI/CD 操作指南' };
       const setting = comparisonSettings.get(key) ??
-        (/^guide_.+_v1$/.test(key) ? ['卡片', '操作指南'] : null);
+        (guideId ? ['卡片', Object.hasOwn(guideTitle, guideId) ? guideTitle[guideId] : '操作指南 · ' + guideId] : null);
       if (!setting) continue;
       const row = rows.length;
       const local = localValues.get(key);
