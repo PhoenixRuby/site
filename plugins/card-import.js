@@ -27,6 +27,7 @@ registerPlugin('card-import', {
             <div class="import-analysis" id="importAnalysis"></div>
             <label id="importGuideRow" style="display:none;align-items:center;gap:8px;font-size:13px;color:var(--text-dim)"><input type="checkbox" id="importGuideChk" checked> 一併還原 Guide 手冊（同 ID 整份覆蓋，會先確認）</label>
             <label id="importChatRow" style="display:none;align-items:center;gap:8px;font-size:13px;color:var(--text-dim)"><input type="checkbox" id="importChatChk" checked> 一併匯入 Chat 設定卡片（同名覆蓋，其餘新增；包含 IV 與各卡片自動時間設定）</label>
+            <label id="importCryptoRow" style="display:none;align-items:center;gap:8px;font-size:13px;color:var(--text-dim)"><input type="checkbox" id="importCryptoChk" checked> 一併匯入 Crypto 設定卡片（同名覆蓋，其餘新增；包含金鑰與 Nonce）</label>
           </div>
           <footer class="app-dialog-footer">
             <button class="btn-reset" id="importCancelBtn">取消</button>
@@ -46,14 +47,17 @@ registerPlugin('card-import', {
     let importPendingData = null;
     let dupActions = {};
     let pendingChat = null;
+    let pendingCrypto = null;
     let pendingGuides = null;
 
     function showImportModal() {
       importPendingData = null;
       pendingChat = null;
+      pendingCrypto = null;
       pendingGuides = null;
       document.getElementById('importGuideRow').style.display = 'none';
       document.getElementById('importChatRow').style.display = 'none';
+      document.getElementById('importCryptoRow').style.display = 'none';
       dupActions = {};
       analysisDiv.style.display = 'none';
       analysisDiv.innerHTML = '';
@@ -67,6 +71,7 @@ registerPlugin('card-import', {
       ModalManager.closeDialog(importModalBg);
       importPendingData = null;
       pendingChat = null;
+      pendingCrypto = null;
       pendingGuides = null;
     }
 
@@ -86,6 +91,7 @@ registerPlugin('card-import', {
 
     function processCardImport(rawText, fileName) {
         try {
+          pendingCrypto = pendingChat = pendingGuides = null;
           const parsed = JSON.parse(rawText);
           let items = [];
           if (Array.isArray(parsed)) {
@@ -104,6 +110,11 @@ registerPlugin('card-import', {
               }
               pendingGuides = parsed.guides;
             }
+            if (parsed.crypto != null) {
+              const c = parsed.crypto;
+              if (!Array.isArray(c.profiles) || !c.profiles.every(p=>p && ['id','name','key','nonce'].every(k=>typeof p[k]==='string'))) throw new Error('Crypto 設定格式不正確');
+              pendingCrypto = c;
+            }
             if (parsed.chat != null) {
               const env = parsed.chat.environments;
               if (env != null && (!Array.isArray(env.profiles) || !env.profiles.every(p => p && typeof p.id === 'string' && typeof p.label === 'string' && typeof p.url === 'string' && typeof p.clientid === 'string' && typeof p.key === 'string'))) {
@@ -120,12 +131,12 @@ registerPlugin('card-import', {
             return;
           }
           const valid = items.every(it => it.title && it.itemlist);
-          if (!valid || (items.length === 0 && !pendingChat && !pendingGuides)) {
+          if (!valid || (items.length === 0 && !pendingChat && !pendingGuides && !pendingCrypto)) {
             showImportError('JSON 內容不符合站台格式：每個項目需包含 title 與 itemlist 欄位。');
             return;
           }
 
-          const KNOWN_MODALS = ['chat', 'wsl', 'cicd'];
+          const KNOWN_MODALS = ['chat', 'wsl', 'cicd', 'crypto'];
           items.forEach(block => {
             if (block.itemlist) {
               block.itemlist.forEach(group => {
@@ -141,6 +152,8 @@ registerPlugin('card-import', {
 
           importPendingData = items;
           document.getElementById('importChatRow').style.display = pendingChat ? 'flex' : 'none';
+          document.getElementById('importCryptoRow').style.display = pendingCrypto ? 'flex' : 'none';
+          document.getElementById('importCryptoChk').checked = true;
           document.getElementById('importGuideRow').style.display = pendingGuides ? 'flex' : 'none';
           document.getElementById('importGuideChk').checked = true;
           document.getElementById('importChatChk').checked = true;
@@ -292,10 +305,12 @@ registerPlugin('card-import', {
       });
 
       analysisDiv.appendChild(listDiv);
-      confirmBtn.disabled = items.length === 0 && !pendingChat && !pendingGuides;
+      confirmBtn.disabled = items.length === 0 && !pendingChat && !pendingGuides && !pendingCrypto;
     }
 
-    function confirmImport(overwriteGuides = false) {
+    let importInProgress = false;
+    async function confirmImport(overwriteGuides = false) {
+      if (importInProgress) return;
       if (!importPendingData) return;
       const restoreGuides = pendingGuides && document.getElementById('importGuideChk').checked;
       const guideIds = restoreGuides ? Object.keys(pendingGuides) : [];
@@ -304,6 +319,9 @@ registerPlugin('card-import', {
         confirmAction({ message: '下列 Guide 已有資料，匯入將整份覆蓋所有設定組：\n' + conflicts.join('、') + '\n\n確定繼續？', confirmText: '覆蓋並匯入' }, () => confirmImport(true));
         return;
       }
+      importInProgress = true;
+      confirmBtn.disabled = true;
+      try {
       // First commit Guide storage; on failure restore originals before touching card/chat data.
       let guideCount = 0;
       if (restoreGuides) {
@@ -418,15 +436,44 @@ registerPlugin('card-import', {
           }
         } catch (e) { showToast('卡片已處理，但 Chat 設定匯入失敗：' + e.message); return; }
       }
+      let cryptoCount = 0;
+      if (pendingCrypto && document.getElementById('importCryptoChk').checked) {
+        try {
+          const key = 'site.crypto.settings';
+          const old = JSON.parse(AccountStorage.getItem(key) || '{}');
+          const profiles = Array.isArray(old.profiles) ? old.profiles.slice() : (old.key || old.nonce ? [{id:'default',name:'預設設定',key:old.key||'',nonce:old.nonce||''}] : []);
+          for (const p of pendingCrypto.profiles) {
+            const i = profiles.findIndex(x=>x.name===p.name);
+            if (i>=0) profiles[i] = {...p,id:profiles[i].id};
+            else profiles.push({...p,id:profiles.some(x=>x.id===p.id)?globalThis.crypto.randomUUID():p.id});
+            cryptoCount++;
+          }
+          const incomingSelected = pendingCrypto.profiles.find(p=>p.id===pendingCrypto.selectedId);
+          const selectedId = profiles.find(p=>p.name===incomingSelected?.name)?.id || profiles.find(p=>p.id===old.selectedId)?.id || profiles[0]?.id || null;
+          AccountStorage.setItem(key,JSON.stringify({profiles,selectedId}));
+          window.dispatchEvent(new CustomEvent('crypto-profiles-imported'));
+        } catch(e) { showToast('卡片已處理，但 Crypto 設定匯入失敗：'+e.message); return; }
+      }
       const chatImported = pendingChat && document.getElementById('importChatChk').checked;
+      await AccountStorage.flush();
       hideImportModal();
       const parts = [];
+      if (cryptoCount) parts.push(`Crypto 設定 ${cryptoCount} 組`);
       if (guideCount) parts.push(`Guide 手冊 ${guideCount} 份`);
       if (chatImported) parts.push(`Chat 環境設定 ${chatCount} 組`);
       if (addedCount > 0) parts.push(`新增 ${addedCount} 個`);
       if (overwrittenCount > 0) parts.push(`覆蓋 ${overwrittenCount} 個`);
       if (skippedCount > 0) parts.push(`跳過 ${skippedCount} 個`);
       showToast('✓ ' + parts.join('、'));
+      if (addedCount || overwrittenCount || guideCount || chatCount || cryptoCount) {
+        location.reload();
+      }
+      } catch (error) {
+        showToast('匯入或儲存失敗：' + error.message);
+      } finally {
+        importInProgress = false;
+        confirmBtn.disabled = false;
+      }
     }
 
     document.getElementById('importCloseBtn').addEventListener('click', hideImportModal);

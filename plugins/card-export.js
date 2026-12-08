@@ -36,6 +36,7 @@ registerPlugin('card-export', {
               <h3>附加備份</h3>
               <label class="export-enc-row"><input type="checkbox" id="exportGuideChk" checked><span>全部 Guide 手冊<small>含所有設定組與章節</small></span></label>
               <label class="export-enc-row"><input type="checkbox" id="exportChatChk" checked><span>全部 Chat 設定<small>含 IV、裝置資訊與自動時間設定</small></span></label>
+              <label class="export-enc-row"><input type="checkbox" id="exportCryptoChk" checked><span>全部 Crypto 設定<small>含所有設定卡片、金鑰與 Nonce</small></span></label>
             </section>
           </div>
           <footer class="app-dialog-footer">
@@ -63,11 +64,22 @@ registerPlugin('card-export', {
     const deselectAll = document.getElementById('exportDeselectAllBtn');
     const guide = document.getElementById('exportGuideChk');
     const chat = document.getElementById('exportChatChk');
+    const cryptoBackup = document.getElementById('exportCryptoChk');
     const encrypt = document.getElementById('exportEncChk');
     let rows = [];
     const cancelBtn = document.getElementById('exportCancelBtn');
     const exportBtn = document.getElementById('exportConfirmBtn');
     const doneBtn = document.getElementById('exportDoneBtn');
+    const exportError = document.createElement('p');
+    exportError.setAttribute('role', 'alert');
+    exportError.style.color = 'var(--danger, #e53935)';
+    exportError.hidden = true;
+    list.after(exportError);
+    function reportExportError(message) {
+      exportError.textContent = message;
+      exportError.hidden = false;
+      console.error(message);
+    }
 
     function showExportResult(showing) {
       exportOptions.forEach(el => { el.hidden = showing; });
@@ -84,6 +96,7 @@ registerPlugin('card-export', {
       if (count) contents.push(count + ' 張站台卡片');
       if (guide.checked) contents.push('全部 Guide 手冊');
       if (chat.checked) contents.push('全部 Chat 設定');
+      if (cryptoBackup.checked) contents.push('全部 Crypto 設定');
       document.getElementById('exportCount').textContent = '已選 ' + count + ' / ' + rows.length + ' 張';
       document.getElementById('exportSummary').textContent = contents.join(' · ') || '尚未選取匯出項目';
       exportBtn.textContent = (encrypt.checked ? '加密匯出' : '匯出') + (count ? ' ' + count + ' 張卡片' : '備份');
@@ -150,6 +163,7 @@ registerPlugin('card-export', {
       if (exportModalBg.open) return;
       exportSelections = data.map(() => true);
       search.value = '';
+      exportError.hidden = true;
       showExportResult(false);
       renderExportList();
       list.scrollTop = 0;
@@ -160,9 +174,11 @@ registerPlugin('card-export', {
       ModalManager.closeDialog(exportModalBg);
     }
 
-    function confirmExport() {
+    async function confirmExport() {
+      exportError.hidden = true;
+      try {
       const selected = data.filter((_, i) => exportSelections[i]);
-      if (selected.length === 0 && !document.getElementById('exportChatChk').checked && !document.getElementById('exportGuideChk').checked) { showToast('請至少選擇一個站台、Chat 設定或 Guide 手冊'); return; }
+      if (selected.length === 0 && !document.getElementById('exportChatChk').checked && !document.getElementById('exportGuideChk').checked && !cryptoBackup.checked) { showToast('請至少選擇一個匯出項目'); return; }
 
       const exportData = JSON.parse(JSON.stringify(selected));
       exportData.forEach(card => { delete card.iconBase64; delete card._cardShareId; });
@@ -192,7 +208,7 @@ registerPlugin('card-export', {
             }
             guides[match[1]] = saved;
           }
-        } catch (err) { showToast('Guide 備份失敗：' + err.message); return; }
+        } catch (err) { reportExportError('Guide 備份失敗：' + err.message); return; }
       }
       // Include built-in/legacy Guide data even when it has never been saved under guide_<id>_v1.
       if (includeGuide) {
@@ -204,13 +220,14 @@ registerPlugin('card-export', {
           else if (it.modal === 'wsl' || it.modal === 'cicd') ids.add(it.modal);
         })));
         try {
+          await loadModuleScript('guide');
           const module = window.modalModules && window.modalModules.guide;
           if (!module || typeof module.getBackup !== 'function') throw new Error('Guide 模組尚未載入，無法取得預設手冊');
           for (const id of ids) {
             if (!/^[a-z][a-z0-9_-]{0,63}$/i.test(id)) continue;
             if (!guides[id]) guides[id] = module.getBackup(id);
           }
-        } catch (err) { showToast('Guide 備份失敗：' + err.message); return; }
+        } catch (err) { reportExportError('Guide 備份失敗：' + err.message); return; }
       }
       let payload = exportData; // 未勾選 Chat 與 Guide 時維持舊版陣列格式
       if (includeChat) {
@@ -221,7 +238,7 @@ registerPlugin('card-export', {
             const parsed = JSON.parse(raw);
             if (parsed && Array.isArray(parsed.profiles)) chatProfiles = { ...parsed, profiles: parsed.profiles.map(p => ({ ...p, timestamp: '' })) };
           }
-        } catch (e) { showToast('Chat 環境設定讀取失敗，請檢查 localStorage'); return; }
+        } catch (e) { reportExportError('Chat 環境設定讀取失敗，請檢查 localStorage'); return; }
         payload = {
           format: 'card-backup-v3',
           cards: exportData,
@@ -234,10 +251,16 @@ registerPlugin('card-export', {
         if (Array.isArray(payload)) payload = {format:'card-backup-v3', cards:exportData};
         payload.guides = guides;
       }
+      if (cryptoBackup.checked) {
+        const saved = JSON.parse(AccountStorage.getItem('site.crypto.settings') || '{}');
+        const profiles = Array.isArray(saved.profiles) ? saved.profiles : (saved.key || saved.nonce ? [{id:'default',name:'預設設定',key:saved.key||'',nonce:saved.nonce||''}] : []);
+        if (Array.isArray(payload)) payload = {format:'card-backup-v3', cards:exportData};
+        payload.crypto = {selectedId:saved.selectedId || profiles[0]?.id || null, profiles:profiles.map(({id,name,key,nonce})=>({id,name,key,nonce}))};
+      }
       const str = JSON.stringify(payload, null, 2);
       const fileName = `卡片清單_${new Date().toISOString().slice(0, 10)}`;
       const useEnc = document.getElementById('exportEncChk').checked;
-      if (includeChat && payload.chat.environments?.profiles?.length && !useEnc) {
+      if (!useEnc && ((includeChat && payload.chat.environments?.profiles?.length) || (cryptoBackup.checked && payload.crypto.profiles.length))) {
         confirmAction({ message: '匯出檔將包含未加密的環境金鑰，確定要繼續？建議勾選「加密匯出」。', confirmText: '繼續匯出' }, downloadExport);
       } else {
         downloadExport();
@@ -251,6 +274,7 @@ registerPlugin('card-export', {
         }
         if (includeGuide) resultHTML += '<div>Guide 手冊：' + Object.keys(guides).length + ' 份</div>';
         if (includeChat) resultHTML += '<div>Chat 環境設定：' + (payload.chat.environments?.profiles?.length || 0) + ' 組（含每張卡片的自動時間設定與 IV；不包含即時時間戳）</div>';
+        if (cryptoBackup.checked) resultHTML += '<div>Crypto 設定：' + payload.crypto.profiles.length + ' 組</div>';
         resultHTML += '</div>';
         list.innerHTML = resultHTML;
         showExportResult(true);
@@ -262,8 +286,10 @@ registerPlugin('card-export', {
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = name;
+        document.body.appendChild(a);
         a.click();
-        URL.revokeObjectURL(a.href);
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       }
 
       function downloadExport() {
@@ -273,12 +299,13 @@ registerPlugin('card-export', {
               doDownload(result.json, fileName + '.enc.json');
               showResult(true);
             });
-          });
+          }).catch(err => reportExportError('加密匯出失敗：' + err.message));
         } else {
           doDownload(str, fileName + '.json');
           showResult(false);
         }
       }
+      } catch (err) { reportExportError('匯出失敗：' + err.message); }
     }
 
     // ── Event listeners ──────────────────────
@@ -289,7 +316,7 @@ registerPlugin('card-export', {
     search.addEventListener('input', filterExportList);
     selectAll.addEventListener('click', exportSelectAll);
     deselectAll.addEventListener('click', exportDeselectAll);
-    [guide, chat, encrypt].forEach(input => input.addEventListener('change', updateSelection));
+    [guide, chat, cryptoBackup, encrypt].forEach(input => input.addEventListener('change', updateSelection));
     document.getElementById('exportCancelBtn').addEventListener('click', hideExportModal);
     exportBtn.addEventListener('click', confirmExport);
     doneBtn.addEventListener('click', hideExportModal);

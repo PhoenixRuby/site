@@ -362,9 +362,9 @@ registerModal('chat', {
     function loadProfiles() {
       try {
         const saved = JSON.parse(AccountStorage.getItem(CHAT_CONFIG_KEY));
-        if (saved && Array.isArray(saved.profiles) && saved.profiles.length) {
+        if (saved && Array.isArray(saved.profiles)) {
           const profiles = saved.profiles.map(p => ({...DEFAULT_CARD, ...p, timestamp:''}));
-          return {profiles, selectedId:profiles.some(p=>p.id===saved.selectedId)?saved.selectedId:profiles[0].id};
+          return {profiles, selectedId:profiles.some(p=>p.id===saved.selectedId)?saved.selectedId:(profiles[0]?.id||null)};
         }
       } catch(e) { console.warn('卡片設定讀取失敗',e); }
       let oldDevice = {};
@@ -376,8 +376,7 @@ registerModal('chat', {
         const profiles = oldEnv.profiles.map(p => ({...DEFAULT_CARD,...oldDevice,...p, id:p.id||uid(), label:p.label||'未命名設定', timestamp:'', autoTimestamp:oldAuto}));
         return {profiles, selectedId:profiles.some(p=>p.id===oldEnv.selectedId)?oldEnv.selectedId:profiles[0].id};
       }
-      const p = {...DEFAULT_CARD,...oldDevice,id:uid(),label:'預設設定',timestamp:'',autoTimestamp:oldAuto};
-      return {profiles:[p],selectedId:p.id};
+      return {profiles:[],selectedId:null};
     }
     let environmentData = loadProfiles();
     window.addEventListener('chat-profiles-imported', () => { environmentData = loadProfiles(); renderCards(); applyProfile(); clearOutput(); });
@@ -410,11 +409,13 @@ registerModal('chat', {
     const autoCheck = byId('chatAutoTimestamp');
     let applying = false;
     function applyProfile() {
-      const p=selectedProfile(); if(!p)return;
+      const p=selectedProfile() || {};
       applying=true;
       CARD_FIELDS.forEach(k=>{fieldMap[k].value=p[k]||'';});
       syncDeviceSegments();
       autoCheck.checked=!!p.autoTimestamp;
+      autoCheck.disabled=!selectedProfile();
+      Object.values(fieldMap).forEach(el=>el.disabled=!selectedProfile());
       applying=false;
       requestUrl.value=p.url||'';
       if(typeof updatePreview==='function')updatePreview();
@@ -427,7 +428,9 @@ registerModal('chat', {
     cardControls.appendChild(cardSelectedName);
     controlButtons.forEach(([name,action])=>{const b=document.createElement('button');b.type='button';b.textContent=name;b.addEventListener('click',action);cardControls.appendChild(b);});
     function renderCards() {
-      cardSelectedName.textContent='目前選擇：'+(selectedProfile()?.label||'');
+      cardSelectedName.textContent=selectedProfile()?'目前選擇：'+selectedProfile().label:'尚未建立設定';
+      cardControls.querySelectorAll('button').forEach(b=>b.disabled=!selectedProfile());
+      modalRoot.querySelectorAll('#chatRequestSend, button[onclick="encrypt()"], button[onclick="decrypt()"], button[onclick="encrypt_open()"], button[onclick="clearGID()"]').forEach(b=>b.disabled=!selectedProfile());
       cardsHolder.replaceChildren();
       environmentData.profiles.forEach(p=>{
         const btn=document.createElement('button');btn.type='button';btn.className='chat-profile-card'+(p.id===environmentData.selectedId?' active':'');
@@ -478,10 +481,9 @@ registerModal('chat', {
     }
     function deleteCard(id){
       const p=environmentData.profiles.find(x=>x.id===id);if(!p)return;
-      if(environmentData.profiles.length===1){alert('至少需要保留一組設定');return;}
       if(!confirm('確定刪除「'+p.label+'」？'))return;
       environmentData.profiles=environmentData.profiles.filter(x=>x.id!==id);
-      if(environmentData.selectedId===id)environmentData.selectedId=environmentData.profiles[0].id;
+      if(environmentData.selectedId===id)environmentData.selectedId=environmentData.profiles[0]?.id||null;
       persistProfiles();renderCards();applyProfile();clearOutput();
     }
     byId('chatAddCard').addEventListener('click',()=>{
@@ -499,9 +501,9 @@ registerModal('chat', {
         // timestamp 的手動輸入值僅保留在當前頁面記憶體，絕不持久化。
         if(k!=='timestamp')persistProfiles();
       });
-      if(k==='deviceType')fieldMap[k].addEventListener('change',()=>{selectedProfile().deviceType=fieldMap[k].value;persistProfiles();});
+      if(k==='deviceType')fieldMap[k].addEventListener('change',()=>{if(!selectedProfile())return;selectedProfile().deviceType=fieldMap[k].value;persistProfiles();});
     });
-    autoCheck.addEventListener('change',()=>{selectedProfile().autoTimestamp=autoCheck.checked;persistProfiles();});
+    autoCheck.addEventListener('change',()=>{if(!selectedProfile())return;selectedProfile().autoTimestamp=autoCheck.checked;persistProfiles();});
     persistProfiles();renderCards();applyProfile();
 
     /* ========== JS Logic ========== */
@@ -752,6 +754,7 @@ registerModal('chat', {
     }
 
     async function encrypt_open() {
+      if(!selectedProfile())return;
       // 先開空白頁，避免 await 加密後被瀏覽器擋下彈窗。
       const tab=window.open('about:blank','_blank');
       if(!tab){alert('瀏覽器阻擋了新視窗，請允許彈出視窗。');return;}
@@ -767,6 +770,7 @@ registerModal('chat', {
     function getBaseUrl() {return selectedProfile()?.url || '';}
 
     async function encrypt() {
+      if(!selectedProfile())return false;
       try {
         // 只有勾選時，一般「加密」才自動更新時間戳；「另開視窗」仍維持原本的自動更新行為。
         if (byId('chatAutoTimestamp')?.checked) {
@@ -847,6 +851,7 @@ registerModal('chat', {
     }
 
     async function decrypt() {
+      if(!selectedProfile())return;
       try {
         const result = byId('result');
         const cipherText = byId('ciphertext').value;

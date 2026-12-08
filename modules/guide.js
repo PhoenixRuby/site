@@ -5,81 +5,6 @@ const Guide = {
     let currentGuide='wsl', store=null;
     const GUIDE_TITLES=Guide.titles;
     Object.assign(GUIDE_TITLES,{wsl:'WSL 操作手冊',cicd:'CI/CD 操作手冊'});
-    const DEFAULT=[{"title":"安裝 GCP / Vertex AI CLI","rows":[{"main":{"label":"加入 Google Cloud CLI APT repository（讓 apt 可以安裝 gcloud 套件）","code":"curl https://packages.cloud.google.com/apt/doc/apt-key.gpg | sudo gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg\n\necho \"deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main\" | sudo tee /etc/apt/sources.list.d/google-cloud-sdk.list"},"pip":null},{"main":{"label":"更新套件並安裝 Google Cloud CLI（提供 gcloud 指令）","code":"sudo apt-get update && sudo apt-get install google-cloud-cli"},"pip":null},{"main":{"label":"安裝 Vertex AI Python SDK（用於 Python 呼叫 Vertex AI API）","code":"pip install google-cloud-aiplatform"},"pip":{"label":"Python 基本依賴（建議先升級 pip）","code":"pip install --upgrade pip"}},{"main":{"label":"啟用 Vertex AI API（在 GCP project 上開啟 AI 服務）","desc":"★★★ 但我們沒有權限可以指定專案，所以這一行不用執行 ★★★","code":"gcloud services enable aiplatform.googleapis.com --project=YOUR_PROJECT_ID"},"pip":null}]},{"title":"資料庫連線 (postgre sql 是安裝在 windows 時)","rows":[{"main":{"label":"WSL2 採用 NAT 網路模式：WSL 是一個獨立的虛擬網路環境，透過 Windows Host 進行 NAT 轉發","code":"WSL 透過 Windows Host 共享對外網路，但 WSL 與 Windows 不共用 localhost，因此 WSL 無法直接用 127.0.0.1 存取 Windows 服務，通常需改用 Windows Host IP 或透過 port forwarding（如 socat / netsh）來建立連線。","note":true},"pip":null},{"main":{"label":"取得 Windows IP","desc":"WSL 無法直接連 Windows 服務，需先取得 Host IP 才能做端口轉發","code":"WIN_IP=$(ip route show | grep default | awk '{print $3}')\necho $WIN_IP"},"pip":{"label":"安裝 socat（端口轉發工具）","desc":"socat 讓 WSL 內的程式能透過轉發連到 Windows 上的服務（如 PostgreSQL）","code":"sudo apt install socat"}},{"main":{"label":"建立 PostgreSQL 端口轉發","code":"sudo socat TCP-LISTEN:15432,fork TCP:$WIN_IP:5432 &","lang":"bash"},"pip":null},{"main":{"label":"確認 socat 監聽 15432","code":"sudo ss -tlnp | grep 15432","lang":"bash"},"pip":null}]},{"title":"資料庫連線 (postgre sql 是安裝在 wsl docker image 時)","rows":[{"main":{"label":"postgresql.yaml","desc":"不同版本的資料庫，最好設定不同的 volumes","code":"services:\n  postgres:\n    container_name: postgres\n    ports: \n      - \"5432:5432\"\n    image: \"postgres:17.7\"\n    volumes:\n      - postgres-data17:/var/lib/postgresql/data # persist data even if container shuts down\n    restart: always\n    environment:\n      - POSTGRES_USER=ecshopdb0101\n      - POSTGRES_PASSWORD=16151427\n      - POSTGRES_DB=postgres\n      - TZ=Asia/Taipei\n      \nvolumes:\n   postgres-data17: # docker volume create --name postgres-data17\n                 # remove => docker volume rm postgres-data17\n    external: true","lang":"yaml"},"pip":[{"label":"設定 volumes","desc":"建立 volumes","code":"docker volume create --name postgres-data17"},{"label":"查詢 volumes","desc":"列出所有 Volumes","code":"docker volume ls"},{"label":"查詢 volumes","desc":"--filter 過慮","code":"docker volume ls --filter name=postgres-data17"},{"label":"查詢 volumes","desc":"grep 過濾","code":"docker volume ls | grep postgres"},{"label":"設定 volumes","desc":"刪除 volumes 不確定名稱時先查詢","code":"docker volume rm postgres-data17"}]},{"main":{"label":"建立資料庫","desc":"建立資料庫","code":"docker compose -f postgresql.yml up -d","lang":"bash"},"pip":null},{"main":{"label":"停用資料庫","desc":"有設volume時，資料會存在","code":"docker compose -f postgresql.yml down","lang":"bash"},"pip":null},{"main":{"label":"ports 說明","desc":"- 主機連接埠 : 容器連接埠","code":"ports:\n  - \"5432:5432\"\n#    │    └─ 右邊是【容器內部】的 Port：PostgreSQL 服務在貨櫃內預設聽這個孔。\n#    └────── 左邊是【實體主機】的 Port：你從外面（如瀏覽器、DBeaver、Python）要連進去的孔。","lang":"yaml","note":true},"pip":null}]},{"title":"GCP 登入 (為了呼叫 Vertax AI)","rows":[{"main":{"label":"GCP 登入（不開瀏覽器）","desc":"我們無法指定 project name 所以不能加 --wslproject=set-aichatbot-test","code":"gcloud auth application-default login --wslno-launch-browser","lang":"bash"},"pip":null}]},{"title":"GCP 登入（Vertex AI 授權）","rows":[{"main":{"label":"初始化 GCP Application Default Login（WSL 無瀏覽器模式）→ 執行後會顯示一個 URL 讓你取得授權碼","desc":"我們無法指定 project name 所以不能加 --project=set-aichatbot-test","code":"gcloud auth application-default login --no-launch-browser"},"pip":null},{"main":{"label":"開啟瀏覽器登入 Google 帳號並完成 OAuth 授權（取得 Authorization Code 後回填 VS Code）","code":"# 操作流程：\n1. 複製 gcloud 提供的網址，貼到 Windows Chrome / Edge 開啟\n2. 登入 Google 帳號（需具備 GCP 專案存取權）\n3. 點擊「允許 (Allow)」授權 Google Cloud SDK\n4. 瀏覽器顯示 Authorization Code（例如 4/0Adq...）\n5. 複製該驗證碼\n6. 回到 VS Code / WSL 終端機貼上並按 Enter 完成登入","note":true},"pip":null}]},{"title":"Milvus 升級至 v2.5+","rows":[{"main":{"label":"停止目前運行的 milvus-standalone 容器（避免升級過程衝突）","desc":"保留 etcd / minio 資料，只重建 standalone 容器","code":"docker stop milvus-standalone"},"pip":null},{"main":{"label":"移除舊的 milvus-standalone 容器（不會刪除資料 volume）","code":"docker rm milvus-standalone"},"pip":null},{"main":{"label":"下載 Milvus v2.5.0 映像（確保使用新版本啟動）","desc":"下載 v2.5.0 映像，版本需 ≥ 2.5 才支援 create_database API","code":"wget https://raw.githubusercontent.com/milvus-io/milvus/v2.5.0/deployments/docker/standalone/docker-compose.yml -O docker-compose.yml \n docker compose up -d"},"pip":null},{"main":{"label":"使用原本 docker run 指令重新啟動（已改為 v2.5.0）","desc":"將原指令的 image tag 改為 v2.5.0 後執行，掛載路徑與 port 不變","code":"docker run -d --name milvus-standalone \\\n  -e ETCD_ENDPOINTS=milvus-etcd:2379 \\\n  -e MINIO_ADDRESS=milvus-minio:9000 \\\n  -v /home/p10344791/volumes/milvus:/var/lib/milvus \\\n  --network milvus \\\n  -p 19530:19530 \\\n  -p 9091:9091 \\\n  milvusdb/milvus:v2.5.0 \\\n  milvus run standalone"},"pip":null}]},{"title":"啟動 Milvus (向量資料庫)","rows":[{"main":{"label":"啟動所有 Milvus 服務","desc":"依序啟動 etcd（元資料）、minio（物件儲存）、standalone（主服務）","code":"docker start milvus-etcd milvus-minio milvus-standalone","lang":"bash"},"pip":null},{"main":{"label":"確認狀態（三個都要顯示 Up healthy）","desc":"三個容器都要顯示 Up (healthy)，有任何 unhealthy 需重啟","code":"docker ps | grep milvus","lang":"bash"},"pip":null}]},{"title":"專案啟動","rows":[{"main":{"label":"建立 Milvus 資料庫","desc":"在 Milvus 建立專案用的 database，首次執行才需要","code":"python -c \"from pymilvus import MilvusClient; c = MilvusClient('http://localhost:19530'); c.create_database('op_txt_cs'); print('done')\"","lang":"python"},"pip":[{"label":"pip 執行之前","desc":"安裝套件前要先進入 venv 虛擬環境","code":"source .venv/bin/activate","lang":"bash"},{"label":"pip 依賴（首次執行）","desc":"首次執行需安裝，含 pymilvus、gcloud SDK 等所有套件","code":"pip install -r requirements.txt","lang":"bash"},{"label":"需要先安裝 pymilvus","desc":"安裝 Milvus 的 Python 套件","code":"pip install pymilvus","lang":"bash"},{"label":"離開 venv 虛擬環境","desc":"離開 venv 虛擬環境","code":"deactivate","lang":"bash"}]},{"main":{"label":"同步知識庫資料","desc":"將資料灌入 Milvus，建完 DB 後執行一次","code":"python -c \"from tasks import km_update; print(km_update())\"","lang":"python"},"pip":{"label":"GCP 登入","desc":"詳細參照上面的 GCP 登入 說明","code":"gcloud auth application-default login --no-launch-browser"}},{"main":{"label":"啟動主程式","desc":"啟動後端服務，確認 Milvus 與 PG 都已就緒再執行","code":"python main.py","lang":"bash"},"pip":null}]},{"title":"查看和管理 Milvus 2.5 版本的資料庫","rows":[{"main":{"label":"Attu","desc":"在 Milvus 建立專案用的 database，首次執行才需要","code":"docker run -d \\\n  --name attu \\\n  -p 8000:3000 \\\n  -e MILVUS_URL=172.17.0.1:19530 \\\n  zilliz/attu:latest","lang":"bash"}},{"main":{"label":"進入 Attu 介面","desc":"訪問地址","code":"http://localhost:8000","lang":"html"},"pip":null}]}];
-    const CICD_DEFAULT=[
-      {
-        title: "CI/CD (UAT)",
-        rows: [
-          {
-            main: {
-              label: "登入gcp", desc: "本機 WSL",
-              code: "gcloud auth login --no-launch-browser"
-            },
-            pip: null
-          },
-          {
-            main: {
-              label: "Build image", desc: "本機 WSL",
-              code: "docker build --no-cache -f Dockerfile -t op-dp:latest ."
-            },
-            pip: null
-          },
-          {
-            main: {
-              label: "給Tag (前後tag都要記得改)", desc: "本機 WSL",
-              code: "docker tag op-dp:latest asia-east1-docker.pkg.dev/set-aichatbot-test/set-aichatbot-test-artifact-1/op-dp:latest"
-            },
-            pip: {label: "給tag之後確認", code: "docker images | grep op-dp"}
-          },
-          {
-            main: {
-              label: "Push image", desc: "本機 WSL",
-              code: "docker push asia-east1-docker.pkg.dev/set-aichatbot-test/set-aichatbot-test-artifact-1/op-dp:latest"
-            },
-            pip: {
-              label: "改 api.yaml 的 tag 後 apply (改版號後apply)", desc: "UAT 管理機",
-              code: "kubectl apply -f api.yaml"
-            },
-          }
-        ]
-      },
-      {
-        title: "CI/CD (PROD)",
-        rows: [
-          {
-            main: {
-              label: "登入gcp", desc: "本機 WSL",
-              code: "gcloud auth login --no-launch-browser"
-            },
-            pip: null
-          },
-          {
-            main: {
-              label: "Build image", desc: "本機 WSL",
-              code: "docker build --no-cache -f Dockerfile -t op-dp:latest ."
-            },
-            pip: null
-          },
-          {
-            main: {
-              label: "給Tag (前後tag都要記得改)", desc: "本機 WSL",
-              code: "docker tag op-dp:latest asia-east1-docker.pkg.dev/set-aichatbot-prod/set-aichatbot-prod-artifact-1/op-dp:latest"
-            },
-            pip: {label: "給tag之後確認", code: "docker images | grep op-dp"}
-          },
-          {
-            main: {
-              label: "Push image", desc: "本機 WSL",
-              code: "docker push asia-east1-docker.pkg.dev/set-aichatbot-prod/set-aichatbot-prod-artifact-1/op-dp:latest"
-            },
-            pip: {
-              label: "改 api.yaml 的 tag 後 apply (改版號後apply)", desc: "Prod 管理機",
-              code: "kubectl apply -f api.yaml"
-            }
-          }
-        ]
-      }
-    ];
     const clone=x=>JSON.parse(JSON.stringify(x));
     const uid=()=>Math.random().toString(36).slice(2,11);
     const $=id=>document.getElementById(id);
@@ -106,9 +31,9 @@ const Guide = {
     function loadGuide(id){
       try{
         const saved=JSON.parse(AccountStorage.getItem(KEY(id)));
-        if(saved?.profiles?.length){
+        if(Array.isArray(saved?.profiles)){
           const profiles=saved.profiles.filter(p=>p&&p.document&&Array.isArray(p.document.chapters));
-          if(profiles.length)return {version:3,profiles,selectedId:profiles.some(p=>p.id===saved.selectedId)?saved.selectedId:profiles[0].id};
+          return {version:3,profiles,selectedId:profiles.some(p=>p.id===saved.selectedId)?saved.selectedId:(profiles[0]?.id||null)};
         }
       }catch(e){console.warn('Guide 資料讀取失敗',e);}
       if(id==='wsl'){
@@ -118,18 +43,19 @@ const Guide = {
         try{const old=JSON.parse(AccountStorage.getItem('wsl_profiles_v1'));
           if(old?.profiles?.length){const profiles=old.profiles.map(p=>makeProfile(migrate(p.sections,p.label),p.label));return {version:3,profiles,selectedId:profiles[0].id};}
         }catch(e){console.warn(e);}
-        return {version:3,profiles:[makeProfile(migrate(DEFAULT,'WSL 操作手冊'),'預設設定')],selectedId:null};
+        return {version:3,profiles:[],selectedId:null};
       }
       if(id==='cicd'){
         try{const old=JSON.parse(AccountStorage.getItem('cicd_profiles_v1'));
           if(old?.profiles?.length){const profiles=old.profiles.map(p=>({id:p.id||uid(),label:p.label||'未命名設定',document:migrate(p.sections,p.label||'CI/CD 操作手冊')}));
             return {version:3,profiles,selectedId:profiles.some(p=>p.id===old.selectedId)?old.selectedId:profiles[0].id};}
         }catch(e){console.warn(e);}
-        return {version:3,profiles:[makeProfile(migrate(CICD_DEFAULT,'CI/CD 操作手冊'),'預設設定')],selectedId:null};
+        return {version:3,profiles:[],selectedId:null};
       }
-      return {version:3,profiles:[makeProfile({version:2,title:GUIDE_TITLES[id]||id,chapters:[]},'預設設定')],selectedId:null};
+      return {version:3,profiles:[],selectedId:null};
     }
     const selectedProfile=()=>store.profiles.find(p=>p.id===store.selectedId)||store.profiles[0];
+    const emptyDocument=()=>({version:2,title:GUIDE_TITLES[currentGuide]||currentGuide,chapters:[]});
     let data=null,snapshot=null,editing=false,expanded=0,activeId='',syncLock=false,raf=0,editSelection=null;
     const overlay=document.createElement('div');
     overlay.className='modal-bg';overlay.id='wslModalBg';
@@ -164,7 +90,7 @@ const Guide = {
     overlay.addEventListener('drop',()=>setTimeout(updateDirtyBadge,0));
     const el=(tag,cls,text)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=text;return x;};
     function btn(text,fn,cls=''){const b=el('button',cls,text);b.type='button';b.addEventListener('click',fn);return b;}
-    function persist(){try{selectedProfile().document=data;AccountStorage.setItem(KEY(currentGuide),JSON.stringify(store));return true}catch(e){alert('儲存失敗：'+e.message);return false}}
+    function persist(){try{if(selectedProfile())selectedProfile().document=data;AccountStorage.setItem(KEY(currentGuide),JSON.stringify(store));return true}catch(e){alert('儲存失敗：'+e.message);return false}}
     function anchor(id){return read.querySelector('[data-anchor="'+CSS.escape(id)+'"]')}
     function scrollToId(id){
       const target=anchor(id);if(!target)return;
@@ -273,6 +199,7 @@ const Guide = {
     function renderRead(){
       read.replaceChildren();
       read.appendChild(el('h1','wsl-document-title',data.title||'WSL 操作手冊'));
+      if(!selectedProfile())read.appendChild(el('p','wsl-muted','尚未建立設定，請新增或匯入教學。'));
       data.chapters.forEach((ch,i)=>{
         const chapter=el('section','wsl-run-chapter');chapter.dataset.anchor=ch.id;
         chapter.appendChild(el('h2','',chapterLabel(i,ch)));
@@ -703,17 +630,23 @@ const Guide = {
     }
     function switchProfile(id){
       if(editing||selectedProfile()?.id===id)return;
-      store.selectedId=id;data=selectedProfile().document;expanded=0;activeId='';editSelection=null;
+      store.selectedId=id;data=selectedProfile()?.document||emptyDocument();expanded=0;activeId='';editSelection=null;
       persist();renderProfiles();syncMode();renderRead();renderNav();
     }
     function addProfile(){
       if(editing)return;
-      const base=selectedProfile();const label='新設定 '+(store.profiles.length+1);
-      const p=makeProfile({version:2,title:GUIDE_TITLES[currentGuide]||'操作手冊',chapters:[]},label);
+      const label='新設定 '+(store.profiles.length+1);
+      const example=emptyDocument();
+      example.chapters.push({id:uid(),title:'範例章節',description:'',sections:[{
+        id:uid(),title:'範例小節',steps:[{
+          id:uid(),title:'範例步驟',description:'請輸入操作說明',blocks:[]
+        }]
+      }]});
+      const p=makeProfile(example,label);
       store.profiles.push(p);store.selectedId=p.id;data=p.document;persist();renderProfiles();syncMode();renderRead();renderNav();enterEdit();
     }
     function copyProfile(){
-      if(editing)return;
+      if(editing||!selectedProfile())return;
       const p=selectedProfile();const copy=makeProfile(clone(data),p.label+' (複製)');
       store.profiles.push(copy);store.selectedId=copy.id;data=copy.document;
       persist();renderProfiles();syncMode();renderRead();renderNav();
@@ -737,17 +670,17 @@ const Guide = {
       });
     }
     async function renameProfile(){
-      if(editing)return;
+      if(editing||!selectedProfile())return;
       const p=selectedProfile();const name=await askProfileName(p.label);
       if(name===null)return;
       const trimmed=name.trim();if(!trimmed){showCopy('設定名稱不可空白');return;}
       p.label=trimmed;persist();renderProfiles();
     }
     async function deleteProfile(){
-      if(editing||store.profiles.length<2){if(store.profiles.length<2)showCopy('至少保留一組設定');return;}
+      if(editing||!selectedProfile())return;
       if(!await askConfirm('確定刪除設定「'+selectedProfile().label+'」及其所有內容？'))return;
       store.profiles=store.profiles.filter(p=>p.id!==store.selectedId);
-      store.selectedId=store.profiles[0].id;data=selectedProfile().document;
+      store.selectedId=store.profiles[0]?.id||null;data=selectedProfile()?.document||emptyDocument();
       persist();renderProfiles();syncMode();renderRead();renderNav();
     }
     $('guideAddProfile').addEventListener('click',addProfile);
@@ -762,7 +695,10 @@ const Guide = {
       $('wslHeaderTitle').textContent=data.title||'WSL 操作手冊';
       nav.hidden=editing;editNav.hidden=!editing;
       nav.closest('.wsl-toc').classList.toggle('editing',editing);renderProfiles();
-      overlay.querySelector('.guide-profile-head').hidden=!editing;
+      overlay.querySelector('.guide-profile-head').hidden=!editing&&!!selectedProfile();
+      $('guideAddProfile').disabled=editing;
+      $('guideExportHtml').disabled=!selectedProfile();
+      ['guideCopyProfile','guideRenameProfile','guideDeleteProfile'].forEach(id=>$(id).disabled=!selectedProfile()||editing);
       $('guideProfiles').hidden=!editing;
       overlay.querySelector('.guide-profile-actions').hidden=!editing;
       content.scrollTop=0;
@@ -929,18 +865,18 @@ if(chapters.length){
         const imported=validateImportedDocument(payload.document);
         const label=String(payload.profileLabel||file.name.replace(/\.html?$/i,'')||'匯入設定').trim().slice(0,120);
         const sameGuide=payload.guideId===currentGuide;
-        const useReplace=await askConfirm('匯入「'+label+'」？按「覆蓋目前設定」將取代目前設定內容；按取消可改為新增設定。','覆蓋目前設定');
+        const useReplace=!!selectedProfile()&&await askConfirm('匯入「'+label+'」？按「覆蓋目前設定」將取代目前設定內容；按取消可改為新增設定。','覆蓋目前設定');
         if(useReplace){
           if(!sameGuide&&!await askConfirm('這份 HTML 來自其他手冊（'+String(payload.guideId||'未知')+'），仍要覆蓋目前手冊嗎？','仍要覆蓋'))return;
           const previous=data;
-          selectedProfile().document=clone(imported);data=selectedProfile().document;
+          selectedProfile().document=clone(imported);data=selectedProfile()?.document||emptyDocument();
           if(!persist()){selectedProfile().document=previous;data=previous;return;}
         }else{
           if(!await askConfirm('要將「'+label+'」新增為一組設定嗎？現有設定不會被覆蓋。','新增設定'))return;
           const previousSelectedId=store.selectedId;
           const profile=makeProfile(clone(imported),label);
           store.profiles.push(profile);store.selectedId=profile.id;data=profile.document;
-          if(!persist()){store.profiles.pop();store.selectedId=previousSelectedId;data=selectedProfile().document;return;}
+          if(!persist()){store.profiles.pop();store.selectedId=previousSelectedId;data=selectedProfile()?.document||emptyDocument();return;}
         }
         expanded=0;activeId='';editSelection=null;collapsedTreeIds.clear();
         renderProfiles();syncMode();renderRead();renderNav();showCopy('HTML 匯入完成');
@@ -949,7 +885,7 @@ if(chapters.length){
     $('guideImportHtml').addEventListener('click',()=>{if(!editing)htmlImportInput.click()});
     htmlImportInput.addEventListener('change',async()=>{const file=htmlImportInput.files?.[0];htmlImportInput.value='';await importStaticHtml(file)});
     $('guideExportHtml').addEventListener('click',exportStaticHtml);
-    function enterEdit(){if(editing)return;snapshot=clone(data);editing=true;editSelection=null;collapsedTreeIds.clear();syncMode();renderEditor()}
+    function enterEdit(){if(editing)return;if(!selectedProfile()){addProfile();return;}snapshot=clone(data);editing=true;editSelection=null;collapsedTreeIds.clear();syncMode();renderEditor()}
     function save(){if(!persist())return;editing=false;snapshot=null;syncMode();renderRead();renderNav()}
     function cancel(){data=snapshot;selectedProfile().document=data;editing=false;snapshot=null;syncMode();renderRead();renderNav()}
     async function close(){if(!confirmLayer.hidden)return;clearScopeTyping();scopeLabels=[];if(updateDirtyBadge()&& !await askConfirm('編輯尚未儲存，確定放棄修改並關閉？','捨棄變更'))return;if(editing)cancel();overlay.classList.remove('open')}
@@ -966,8 +902,8 @@ if(chapters.length){
         cancel();
       }
       currentGuide=id;store=loadGuide(id);
-      if(!store.selectedId||!store.profiles.some(p=>p.id===store.selectedId))store.selectedId=store.profiles[0].id;
-      data=selectedProfile().document;expanded=0;activeId='';editSelection=null;collapsedTreeIds.clear();
+      if(!store.selectedId||!store.profiles.some(p=>p.id===store.selectedId))store.selectedId=store.profiles[0]?.id||null;
+      data=selectedProfile()?.document||emptyDocument();expanded=0;activeId='';editSelection=null;collapsedTreeIds.clear();
       overlay.querySelector('.wsl-modal').setAttribute('aria-label',GUIDE_TITLES[id]||id);
       renderProfiles();syncMode();renderRead();renderNav();
       overlay.classList.add('open');syncScroll();

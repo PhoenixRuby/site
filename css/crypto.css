@@ -1,0 +1,52 @@
+#cryptoModalBg .crypto-panel{box-sizing:border-box;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--radius,14px);width:min(1100px,96vw);max-height:90dvh;display:flex;flex-direction:column;overflow:hidden}
+#cryptoModalBg [hidden]{display:none!important}
+#cryptoModalBg button:not(.app-modal-header-close){font:inherit;cursor:pointer;border:1px solid var(--border);border-radius:6px;padding:8px 14px;background:var(--surface3,var(--surface));color:var(--text);margin:0}
+#cryptoModalBg button:disabled{opacity:.45;cursor:default}
+#cryptoModalBg .crypto-tabs{display:flex;gap:14px;border-bottom:1px solid var(--border)}
+#cryptoModalBg .crypto-tabs button{background:transparent;border:0;border-radius:0;padding:10px 12px;color:var(--text-dim,var(--text));border-bottom:2px solid transparent}
+#cryptoModalBg .crypto-tabs button.active{border-bottom-color:var(--accent);color:var(--text);font-weight:700}
+#cryptoModalBg .crypto-workspace{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#cryptoModalBg .crypto-field{display:flex;flex-direction:column;gap:10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:14px;min-width:0}
+#cryptoModalBg label{font-size:13px;font-weight:600;color:var(--text)}
+#cryptoModalBg textarea,#cryptoModalBg input{box-sizing:border-box;width:100%;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:10px;font:14px/1.5 monospace}
+#cryptoModalBg textarea{min-height:180px;resize:vertical}
+#cryptoModalBg .crypto-field textarea{border:0;padding:0;outline:none;box-shadow:none}
+#cryptoModalBg .crypto-actions,#cryptoModalBg .crypto-toolbar,#cryptoModalBg .crypto-footer,#cryptoModalBg [data-menu]{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#cryptoModalBg .crypto-actions{justify-content:flex-end}#cryptoModalBg [data-status]{margin-right:auto;color:var(--text-dim,var(--text))}
+#cryptoModalBg [data-run],#cryptoModalBg [data-add]{background:var(--success,#00a651);border-color:transparent;color:white;font-weight:600}
+#cryptoModalBg .crypto-toolbar{justify-content:space-between;border-top:1px solid var(--border);padding-top:20px;margin-top:15px}
+#cryptoModalBg .crypto-profiles{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 16px}
+#cryptoModalBg .crypto-profiles button{width:125px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--surface2,var(--surface));border:1px solid var(--border)}
+#cryptoModalBg .crypto-profiles button.active{box-shadow:inset 0 0 0 1px var(--accent);border-color:var(--accent);background:var(--surface3,var(--surface))}
+#cryptoModalBg .crypto-footer{justify-content:space-between}#cryptoModalBg [data-delete]{color:var(--danger,#ef4444)}
+#cryptoModalBg .crypto-editor-panel{width:min(560px,94vw);max-height:90dvh;display:flex;flex-direction:column;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--radius,14px);overflow:hidden}
+#cryptoModalBg .crypto-editor label{display:grid;gap:6px}#cryptoModalBg .crypto-editor small{color:var(--text-dim,var(--text))}#cryptoModalBg .crypto-editor .btn-confirm{background:var(--accent);color:white}
+@media(max-width:650px){#cryptoModalBg .crypto-workspace{grid-template-columns:1fr}#cryptoModalBg textarea{min-height:110px}#cryptoModalBg .crypto-footer{gap:8px}#cryptoModalBg .crypto-profiles button{width:calc(50% - 5px)}}
+
+#cryptoModalBg .crypto-editor-panel{max-height:calc(100dvh - 32px);max-width:calc(100vw - 32px);margin:0}
+#cryptoModalBg .crypto-editor-panel > .app-modal-header,#cryptoModalBg .crypto-editor-panel > .app-dialog-footer{flex-shrink:0}
+#cryptoModalBg .crypto-editor-panel > .app-dialog-body{min-height:0;overflow:auto}
+#cryptoModalBg .crypto-editor .app-dialog-footer{justify-content:flex-end}
+#cryptoModalBg .crypto-editor .app-dialog-footer > button{margin:0;flex:0 0 auto}
+#cryptoModalBg .crypto-editor .btn-reset{background:transparent;color:var(--text-dim,var(--text))}
+#cryptoModalBg .crypto-key-wrap{position:relative;display:flex;align-items:center;margin-top:-6px}
+#cryptoModalBg .crypto-key-wrap input{padding-right:46px}
+#cryptoModalBg .crypto-key-wrap button[data-reveal]{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;background:transparent;color:var(--text-dim,var(--text))}
+#cryptoModalBg .crypto-key-wrap button[data-reveal]:hover{color:var(--accent)}
+#cryptoModalBg .crypto-eye-slash{display:none}
+#cryptoModalBg [data-reveal][aria-pressed="true"] .crypto-eye-slash{display:block}
+
+/* Match Chat context menu, including when chat.css has not been loaded. */
+#cryptoModalBg .crypto-context-menu{position:fixed;z-index:99999;min-width:140px;background:var(--surface);border:1px solid var(--border);box-shadow:0 8px 28px rgba(0,0,0,.3);border-radius:9px;padding:5px 0}
+#cryptoModalBg .crypto-context-menu button:not(.app-modal-header-close){display:block;width:100%;text-align:left;background:transparent!important;color:var(--text)!important;padding:10px 16px;margin:0!important;border:0;border-radius:0;font-size:13px;cursor:pointer}
+#cryptoModalBg .crypto-context-menu button:hover{background:var(--surface3)!important}
+#cryptoModalBg .crypto-context-menu .edit{color:var(--accent)!important;font-weight:700}
+
+#cryptoModalBg .crypto-confirm .crypto-editor-panel{width:min(440px,calc(100vw - 32px))}
+#cryptoModalBg .crypto-confirm .app-dialog-body p{margin:0;overflow-wrap:anywhere}
+#cryptoModalBg .crypto-confirm .app-dialog-footer{justify-content:flex-end}
+#cryptoModalBg .crypto-confirm .app-dialog-footer > button{margin:0;flex:0 0 auto}
+#cryptoModalBg .crypto-confirm .app-modal-header-icon{color:var(--danger,#e53935)}
+#cryptoModalBg .crypto-confirm button.btn-confirm{background:var(--accent);color:#fff;border-color:transparent}
+#cryptoModalBg .crypto-confirm button.crypto-danger{background:#b32626;color:#fff;border-color:transparent}
+#cryptoModalBg .crypto-confirm button.crypto-danger:hover{background:#982020}

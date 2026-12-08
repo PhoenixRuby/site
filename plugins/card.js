@@ -29,7 +29,7 @@ registerPlugin('card', {
   },
   guestReview: {
     label: '比對本機卡片設定',
-    keys: /^(card_(show_preview|preview_open)|chat_.+|wsl_.+|cicd_.+|guide_.+_v1)$/,
+    keys: /^(site\.crypto\.settings|card_(show_preview|preview_open)|chat_.+|wsl_.+|cicd_.+|guide_.+_v1)$/,
     groups: ['卡片']
   },
   getGuestCount() {
@@ -87,7 +87,9 @@ registerPlugin('card', {
     function saveData() {
       // 💡 改用引數對齊的通用工具儲存（資料在前，Key 在後）
       self.saveData(data, 'site_data');
-      if (typeof initModules === 'function') initModules(data);
+      if (typeof initModules === 'function') initModules(data).then(() => {
+        if (window.viewMode === 'card') renderGrid(false);
+      }).catch(error => console.warn('卡片模組載入失敗', error));
       
       // 原本儲存後會即時觸發工具列更新的機制保持不變
       if (typeof renderToolbar === 'function') renderToolbar();
@@ -452,7 +454,9 @@ registerPlugin('card', {
     function reloadArchivedCards() {
       data = loadData();
       currentOrder = loadOrder();
-      void initModules(data).catch(error => console.warn('卡片模組載入失敗', error));
+      void initModules(data).then(() => {
+        if (window.viewMode === 'card') renderGrid(false);
+      }).catch(error => console.warn('卡片模組載入失敗', error));
       renderToolbar();
       if (window.viewMode === 'card') renderGrid();
     }
@@ -1109,10 +1113,13 @@ registerPlugin('card', {
             } else {
               trigger.textContent = guideId;
             }
-            trigger.addEventListener('click', function(e) {
+            trigger.addEventListener('click', async function(e) {
               e.preventDefault();
-              if (window.modalModules?.guide?.open) window.modalModules.guide.open(guideId);
-              else showToast('Guide 模組尚未載入');
+              try {
+                if (!window.modalModules?.guide?.open) await initModules([{ itemlist: [{ item: [it] }] }]);
+                if (window.modalModules?.guide?.open) window.modalModules.guide.open(guideId);
+                else showToast('Guide 模組載入失敗');
+              } catch (error) { showToast('Guide 模組載入失敗'); }
             });
             li.appendChild(trigger);
           } else if (it.modal) {
@@ -1138,6 +1145,26 @@ registerPlugin('card', {
               trigger.addEventListener('click', function(e) {
                 e.preventDefault();
                 mod.open();
+              });
+              li.appendChild(trigger);
+            } else if (!isModalLoadFailed(it.modal)) {
+              // 尚未載入不等於缺少模組；保留正常圖示並允許等待載入。
+              const trigger = document.createElement('a');
+              trigger.href = '#';
+              trigger.title = '開啟 ' + it.modal;
+              trigger.setAttribute('aria-label', trigger.title);
+              trigger.appendChild(createCardIcon(it.modal, null, it.modal));
+              trigger.addEventListener('click', async function(e) {
+                e.preventDefault();
+                try {
+                  await initModules([{ itemlist: [{ item: [it] }] }]);
+                  const loaded = window.modalModules[it.modal];
+                  if (typeof loaded?.open === 'function') loaded.open();
+                  else if (typeof loaded?.createTrigger === 'function') {
+                    loaded.createTrigger(it[it.modal] || it.modal, createCardIcon).click();
+                  } else showToast('模組無法開啟：' + it.modal);
+                } catch (error) { showToast('模組載入失敗：' + it.modal); }
+                if (window.viewMode === 'card') renderGrid(false);
               });
               li.appendChild(trigger);
             } else {
@@ -2526,7 +2553,10 @@ registerPlugin('card', {
         currentOrder = nextOrder;
         window.data = data;
         window.currentOrder = currentOrder;
-        if (typeof initModules === 'function') initModules(data);
+        if (typeof initModules === 'function') {
+          try { await initModules(data); }
+          catch (error) { console.warn('卡片模組載入失敗', error); }
+        }
         renderToolbar();
         renderGrid();
         showToast(creating ? '卡片已新增' : '卡片已更新');

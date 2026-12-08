@@ -2,12 +2,12 @@
   'use strict';
 
   const itemLabels = { link: '網址', user: '帳號', key: '金鑰', totp: 'TOTP 種子', db: 'DB', ssh: 'SSH' };
-  const entryLabels = { chat: 'Chat', wsl: 'WSL Guide', cicd: 'CI/CD Guide' };
+  const entryLabels = { crypto: 'Crypto', chat: 'Chat', wsl: 'WSL Guide', cicd: 'CI/CD Guide' };
 
   function shareableFields(item) {
     const guide = item?.guide || (item?.modal === 'wsl' || item?.modal === 'cicd' ? item.modal : '');
     if (guide) return guide === 'wsl' || guide === 'cicd' ? { guide } : {};
-    if (item?.modal) return item.modal === 'chat' ? { modal: 'chat' } : {};
+    if (item?.modal) return ['chat','crypto'].includes(item.modal) ? { modal: item.modal } : {};
     return Object.fromEntries(Object.keys(itemLabels)
       .filter(field => typeof item?.[field] === 'string' && item[field])
       .map(field => [field, item[field]]));

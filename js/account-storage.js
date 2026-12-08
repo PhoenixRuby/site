@@ -8,7 +8,7 @@ const AccountStorage = (() => {
     'site_data', 'card_order', 'card_show_preview', 'card_preview_open', 'bookmarkData',
     'bookmarkTheme', 'bookmarkTabPos', 'bookmarkTabOverflow', 'bookmark_recent_notes',
     'imgStampData', 'qrCodeData', 'requestCollector_ps', 'requestCollector_bash',
-    'chat_full_profiles_v1', 'chat_environment_profiles_v1', 'chat_device_config_v1',
+    'site.crypto.settings', 'chat_full_profiles_v1', 'chat_environment_profiles_v1', 'chat_device_config_v1',
     'chat_auto_timestamp', 'wsl_runbook_v2', 'wsl_profiles_v1', 'cicd_profiles_v1',
     'site-viewer-location', 'site-viewer-sidebar-width', 'site-viewer-search-height',
     'site-viewer-search-history', 'site-viewer-thumbnail-settings', 'site-viewer-auto-open',
@@ -21,6 +21,7 @@ const AccountStorage = (() => {
     ['bookmarkTabPos', ['書籤', '主題標籤位置']],
     ['bookmarkTabOverflow', ['書籤', '主題標籤排列方式']],
     ['bookmark_recent_notes', ['書籤', '最近開啟的筆記']],
+    ['site.crypto.settings', ['卡片', 'Crypto 設定']],
     ['chat_full_profiles_v1', ['卡片', '聊天設定']],
     ['chat_environment_profiles_v1', ['卡片', '聊天環境設定']],
     ['chat_device_config_v1', ['卡片', '聊天裝置設定']],
@@ -196,6 +197,7 @@ const AccountStorage = (() => {
       try { return JSON.parse(value); }
       catch { return value; }
     };
+    const cryptoPreview = raw => raw === undefined ? undefined : { profiles: (parse(raw)?.profiles ?? []).map(p => ({name:p.name, key:p.key ? '已設定' : '未設定', nonce:p.nonce ? '已設定' : '自動'})) };
     const identify = value => value?.id ?? null;
     const revisionTime = record => {
       const value = record?.updatedAt ?? record?.modifiedAt ?? record?.savedAt;
@@ -346,7 +348,7 @@ const AccountStorage = (() => {
     for (const key of new Set([...localValues.keys(), ...cloudValues.keys()])) {
       if (handled.has(key) || localValues.get(key) === cloudValues.get(key)) continue;
       const guideId = /^guide_([a-z0-9_-]+)_v1$/i.exec(key)?.[1];
-      const modalSetting = guideId || /^(?:chat_|wsl_|cicd_)/.test(key);
+      const modalSetting = key === 'site.crypto.settings' || guideId || /^(?:chat_|wsl_|cicd_)/.test(key);
       if (onlyVersionedMatches && !modalSetting) continue;
       const guideTitle = { wsl: 'WSL 操作指南', cicd: 'CI/CD 操作指南' };
       const setting = comparisonSettings.get(key) ??
@@ -356,7 +358,7 @@ const AccountStorage = (() => {
       const local = localValues.get(key);
       const cloud = cloudValues.get(key);
       const [group, title] = setting;
-      rows.push({ label: title, group, title, local: parse(local), cloud: parse(cloud) });
+      rows.push({ label: title, group, title, local: key === 'site.crypto.settings' ? cryptoPreview(local) : parse(local), cloud: key === 'site.crypto.settings' ? cryptoPreview(cloud) : parse(cloud) });
       if (cloud !== undefined) writes.push((chosen, result) => {
         if (chosen.has(row)) result.set(key, cloud);
       });

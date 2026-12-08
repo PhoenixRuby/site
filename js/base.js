@@ -1162,6 +1162,10 @@ function toggleMainMenu(toolbar, callback) {
    Initialization
    ============================================= */
 const modalScriptPromises = new Map();
+const modalScriptFailures = new Set();
+function isModalLoadFailed(name) {
+  return modalScriptFailures.has(name) && !window.modalModules[name];
+}
 function loadModuleScript(name) {
   if (modalScriptPromises.has(name)) return modalScriptPromises.get(name);
   const promise = new Promise(function(resolve) {
@@ -1172,8 +1176,12 @@ function loadModuleScript(name) {
 
     var s = document.createElement('script');
     s.src = 'modules/' + name + '.js';
-    s.onload = resolve;
+    s.onload = function() {
+      if (!window.modalModules[name]) modalScriptFailures.add(name);
+      resolve();
+    };
     s.onerror = function() {
+      modalScriptFailures.add(name);
       console.warn('Module ' + name + ' load failed');
       resolve();
     };
