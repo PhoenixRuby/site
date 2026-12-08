@@ -9,11 +9,11 @@
 #cryptoModalBg .crypto-field{display:flex;flex-direction:column;gap:10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:14px;min-width:0}
 #cryptoModalBg label{font-size:13px;font-weight:600;color:var(--text)}
 #cryptoModalBg textarea,#cryptoModalBg input{box-sizing:border-box;width:100%;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:10px;font:14px/1.5 monospace}
-#cryptoModalBg textarea{min-height:180px;resize:vertical}
+#cryptoModalBg textarea{min-height:120px;resize:vertical}
 #cryptoModalBg .crypto-field textarea{border:0;padding:0;outline:none;box-shadow:none}
 #cryptoModalBg .crypto-actions,#cryptoModalBg .crypto-toolbar,#cryptoModalBg .crypto-footer,#cryptoModalBg [data-menu]{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #cryptoModalBg .crypto-actions{justify-content:flex-end}#cryptoModalBg [data-status]{margin-right:auto;color:var(--text-dim,var(--text))}
-#cryptoModalBg [data-run],#cryptoModalBg [data-add]{background:var(--success,#00a651);border-color:transparent;color:white;font-weight:600}
+#cryptoModalBg button[data-run]:not(.app-modal-header-close),#cryptoModalBg button[data-add]:not(.app-modal-header-close){background:var(--success,#00a651);border-color:transparent;color:white;font-weight:600}
 #cryptoModalBg .crypto-toolbar{justify-content:space-between;border-top:1px solid var(--border);padding-top:20px;margin-top:15px}
 #cryptoModalBg .crypto-profiles{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 16px}
 #cryptoModalBg .crypto-profiles button{width:125px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--surface2,var(--surface));border:1px solid var(--border)}
@@ -21,7 +21,7 @@
 #cryptoModalBg .crypto-footer{justify-content:space-between}#cryptoModalBg [data-delete]{color:var(--danger,#ef4444)}
 #cryptoModalBg .crypto-editor-panel{width:min(560px,94vw);max-height:90dvh;display:flex;flex-direction:column;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--radius,14px);overflow:hidden}
 #cryptoModalBg .crypto-editor label{display:grid;gap:6px}#cryptoModalBg .crypto-editor small{color:var(--text-dim,var(--text))}#cryptoModalBg .crypto-editor .btn-confirm{background:var(--accent);color:white}
-@media(max-width:650px){#cryptoModalBg .crypto-workspace{grid-template-columns:1fr}#cryptoModalBg textarea{min-height:110px}#cryptoModalBg .crypto-footer{gap:8px}#cryptoModalBg .crypto-profiles button{width:calc(50% - 5px)}}
+@media(max-width:650px){#cryptoModalBg .crypto-workspace{grid-template-columns:1fr}#cryptoModalBg textarea{min-height:74px}#cryptoModalBg .crypto-footer{gap:8px}#cryptoModalBg .crypto-profiles button{width:calc(50% - 5px)}}
 
 #cryptoModalBg .crypto-editor-panel{max-height:calc(100dvh - 32px);max-width:calc(100vw - 32px);margin:0}
 #cryptoModalBg .crypto-editor-panel > .app-modal-header,#cryptoModalBg .crypto-editor-panel > .app-dialog-footer{flex-shrink:0}
