@@ -289,7 +289,7 @@ html[data-theme="light"] .cm-environment-options input:checked + span::after {
 .cm-type-restore:not([hidden]) + .cm-type-close { margin-inline-start:0; }
 .cm-type-change button.cm-type-badge { border:1px solid transparent; cursor:pointer; }
 .cm-type-change button.cm-type-badge:hover { border-color:currentColor; }
-.cm-type-options { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
+.cm-type-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
 .cm-type-options button { color:color-mix(in srgb,var(--kind-color,var(--accent)) 58%,var(--text-dim)); background:var(--surface2); border:1px solid currentColor; border-radius:6px; padding:7px 2px; font:inherit; font-size:12px; cursor:pointer; }
 .cm-type-options button[aria-pressed="true"],.cm-type-badge { color:#fff; background:color-mix(in srgb,var(--kind-color,var(--accent)) 48%,#111827); }
 .cm-type-options button:enabled:hover,
@@ -1211,3 +1211,23 @@ dialog.app-dialog .card-share-content.nice-scroll-container::-webkit-scrollbar {
 /* Fix 8.2.32: restrained edge highlights, no external shadow. */
 .card-share-corner::before{content:"";position:absolute;inset:0;border-top:1px solid #ffffff55;border-left:1px solid #ffffff55;border-top-left-radius:inherit;pointer-events:none}
 .card-share-corner::after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,transparent 48%,var(--share-dark) 49.5%,transparent 51%);pointer-events:none}
+
+.cm-type-options button{display:flex;align-items:center;justify-content:center;gap:6px}.cm-type-options button [data-svgicon]{width:16px;height:16px}.card-recovery-entry button{border:0;background:none;color:var(--muted);cursor:pointer;padding:4px;display:grid;place-items:center}.card-recovery-entry button [data-svgicon]{width:16px;height:16px}.item-group:has(> .card-recovery-entry):not(:has(> li:not(.card-recovery-entry))){display:grid;grid-template-columns:repeat(3,minmax(0,40px))}.cm-copy-item[hidden]{display:none!important}
+
+[data-svgicon="bookLock"]{background-color:currentColor;mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2019V5a2%202%200%200%201%202-2h13v6M4%2019a2%202%200%200%201%202-2h4M4%2019a2%202%200%200%200%202%202h4%22%2F%3E%3Crect%20x%3D%2212%22%20y%3D%2213%22%20width%3D%229%22%20height%3D%228%22%20rx%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M14%2013v-2a2.5%202.5%200%200%201%205%200v2m-2.5%203v2%22%2F%3E%3C%2Fsvg%3E");-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2019V5a2%202%200%200%201%202-2h13v6M4%2019a2%202%200%200%201%202-2h4M4%2019a2%202%200%200%200%202%202h4%22%2F%3E%3Crect%20x%3D%2212%22%20y%3D%2213%22%20width%3D%229%22%20height%3D%228%22%20rx%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M14%2013v-2a2.5%202.5%200%200%201%205%200v2m-2.5%203v2%22%2F%3E%3C%2Fsvg%3E")}
+
+/* Recovery editor: keep the type controls on the first line. */
+.cm-item-row.cm-recovery-row{flex-wrap:wrap}
+.cm-recovery-row > [hidden],.cm-recovery-editor [hidden],.cm-recovery-editor[hidden]{display:none!important}
+.cm-recovery-editor{flex:0 0 100%;min-width:0;display:grid;gap:6px;padding:8px;border:1px solid var(--border);border-radius:6px}
+.cm-recovery-toolbar,.cm-recovery-line{display:flex;align-items:center;gap:6px}
+.cm-recovery-toolbar strong{flex:1;font-size:12px}
+.cm-editor-panel .cm-recovery-editor button{width:auto;height:auto;padding:5px 8px;border:1px solid var(--border);border-radius:5px;background:var(--surface2);color:var(--text-dim);cursor:pointer}
+.cm-recovery-editor button[aria-pressed=true]{border-color:#52c7e5!important;color:#52c7e5!important}
+.cm-recovery-list{display:grid;gap:4px}.cm-recovery-line span{width:24px;text-align:center;font-size:12px}.cm-recovery-line input{min-width:0}
+.cm-recovery-editor textarea{width:100%;box-sizing:border-box;resize:vertical;background:var(--surface2);color:var(--text-dim);border:1px solid var(--border);border-radius:5px;padding:8px;font:inherit}
+.cm-recovery-editor small{opacity:.75}
+
+/* 8.2.54: recovery entry follows Card theme. */
+.card-recovery-entry button [data-svgicon="bookLock"]{color:var(--text-dim);background-color:currentColor}
+.card-recovery-entry button:hover [data-svgicon="bookLock"]{color:var(--text)}

@@ -36,7 +36,7 @@ registerPlugin('card', {
     return 0;
   },
   load() {
-	const subCssList = ['card', 'card-export', 'card-import', 'card-totp', 'guest-upload'];
+	const subCssList = ['card', 'card-export', 'card-import', 'card-totp', 'flipbook', 'guest-upload'];
 	const subPlugins = ['card-export', 'card-import', 'card-sort', 'card-totp', 'card-setting', 'card-help', 'card-share'];
 	
 	// 1. 並行（Parallel）載入所有子插件所需的 CSS 樣式表
@@ -53,7 +53,7 @@ registerPlugin('card', {
     );
 
     // 3. 當所有樣式與腳本皆載入完成後，啟動初始化流程
-    return Promise.all([cssPromise, pluginsPromise]).then(() => {
+    return Promise.all([cssPromise, pluginsPromise, loadCoreScript('flipbook')]).then(() => {
       
       // 4. 遍歷並自動執行各個子插件的生命週期 load 函式
       subPlugins.forEach(name => {
@@ -818,7 +818,7 @@ registerPlugin('card', {
           : card.itemlist[index].item.flatMap((item, itemIndex) => item._hidden ? [] :
             Object.entries(item).map(([key, value]) => [key, value, itemIndex]));
         for (const [key, value, itemIndex] of entries) {
-          if (key === 'totp' || key.startsWith('_') || value == null || value === '') continue;
+          if (key === 'totp' || key === 'recovery' || key.startsWith('_') || value == null || value === '') continue;
           const field = document.createElement('div');
           const name = document.createElement('dt');
           name.textContent = Object.hasOwn(guestFieldLabels, key) ? guestFieldLabels[key] : key;
@@ -1031,16 +1031,42 @@ registerPlugin('card', {
           if (preview) {
             const guide = it.guide || (it.modal === 'wsl' || it.modal === 'cicd' ? it.modal : '');
             const kind = guide ? 'guide' : it.modal ? 'modal' :
-              ['link', 'user', 'key', 'db', 'ssh'].find(key => it[key]);
+              ['link', 'user', 'key', 'db', 'ssh', 'recovery'].find(key => it[key]);
             if (kind) {
               li.dataset.previewItem = itemIndex;
-              li.appendChild(createCardIcon(kind, null, guide || it.modal || kind));
+              li.appendChild(createCardIcon(kind, null, guide || it.modal || (kind === 'recovery' ? 'bookLock' : kind)));
               ul.appendChild(li);
             }
             return;
           }
 
 
+          if (it.recovery && !received) {
+            li.classList.add('card-recovery-entry');
+            const trigger = document.createElement('button');
+            trigger.type = 'button'; trigger.title = '查看備援碼';
+            trigger.setAttribute('aria-label', trigger.title);
+            trigger.innerHTML = resolveIcon('bookLock');
+            trigger.onclick = e => {
+              e.stopPropagation();
+              if (!window.SiteFlipbook) return showToast('書本元件載入失敗');
+              const entries = SiteFlipbook.parse(it.recovery);
+              const wasActive = AccountStorage.isActive();
+              SiteFlipbook.open({title: block.title + ' · ' + itemGroup.name, entries, onChange: async next => {
+                if (wasActive !== AccountStorage.isActive() || !data.includes(block) || !block.itemlist[groupIndex]?.item.includes(it)) throw Error('卡片已變更，請重新開啟');
+                const before = it.recovery;
+                const write = () => {
+                  const stored = AccountStorage.getItem('site_data');
+                  if (stored && JSON.stringify(JSON.parse(stored)) !== JSON.stringify(data)) throw Error('資料已變更，請重新開啟');
+                  it.recovery = JSON.stringify(next);
+                  return [['site_data', JSON.stringify(data)]];
+                };
+                try { if (AccountStorage.isActive()) await AccountStorage.updateEntries(write); else await AccountStorage.saveEntries(write()); }
+                catch (error) { it.recovery = before; throw error; }
+              }});
+            };
+            li.appendChild(trigger);
+          }
           if (it.link) {
             const clickable = !received || /^https?:\/\//i.test(it.link.trim());
             const link = document.createElement(clickable ? "a" : "span");
@@ -1809,7 +1835,7 @@ registerPlugin('card', {
 
     const itemTypes = new Map([
       ['link', '網址'], ['user', '帳號'], ['key', '金鑰'], ['totp', 'TOTP'],
-      ['db', 'DB'], ['ssh', 'SSH'], ['modal', '模組'], ['guide', '教學']
+      ['db', 'DB'], ['ssh', 'SSH'], ['modal', '模組'], ['guide', '教學'], ['recovery', '備援碼']
     ]);
 
     function renderTypeChange(target, original, current, emptyLabel, onRestore) {
@@ -1880,7 +1906,8 @@ registerPlugin('card', {
         const option = document.createElement('button');
         option.type = 'button';
         option.dataset.kind = key;
-        option.textContent = label;
+        option.innerHTML = resolveIcon(({totp:'crypto',modal:'mainmenu',guide:'book',recovery:'bookLock'})[key] || key);
+        option.append(document.createTextNode(label));
         option.setAttribute('aria-pressed', String(key === current));
         if (key === current) selected = option;
         option.addEventListener('click', () => {
@@ -1924,7 +1951,68 @@ registerPlugin('card', {
       }
       const input = row.querySelector('input');
       const eye = row.querySelector('.cm-eye-btn');
-      if (value) input.value = value;
+      const originalRecovery = key === 'recovery' ? SiteFlipbook.parse(value) : [];
+      if (value) input.value = key === 'recovery' ? originalRecovery.map(x => x.code).join('\n') : value;
+      row.readRecovery = () => {
+        const available = originalRecovery.slice();
+        return input.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean).map(code => {
+          const i = available.findIndex(x => x.code === code);
+          return i >= 0 ? available.splice(i, 1)[0] : {id: crypto.randomUUID(), code, used:false, usedAt:null};
+        });
+      };
+      // Stable IDs for unsaved codes across draft preview / change detection.
+      const draftIds = new Map();
+      const readRecovery = row.readRecovery;
+      row.readRecovery = () => readRecovery().map((entry,i) => {
+        if (originalRecovery.includes(entry)) return entry;
+        const k = i + ':' + entry.code;
+        if (!draftIds.has(k)) draftIds.set(k, entry.id);
+        return {...entry,id:draftIds.get(k)};
+      });
+      const editor = document.createElement('div');
+      editor.className = 'cm-recovery-editor';
+      editor.hidden = true;
+      editor.innerHTML = `<div class="cm-recovery-toolbar"><strong>備援碼設定</strong><button type="button" data-mode="list">逐筆編輯</button><button type="button" data-mode="bulk">批次編輯</button></div><div class="cm-recovery-list"></div><textarea rows="6" placeholder="每行一筆備援碼" aria-label="批次編輯備援碼"></textarea><button type="button" class="cm-recovery-add">＋ 新增一筆</button><small class="cm-recovery-hint"></small>`;
+      row.append(editor);
+      const list = editor.querySelector('.cm-recovery-list'), bulk = editor.querySelector('textarea'), add = editor.querySelector('.cm-recovery-add'), hint = editor.querySelector('small');
+      let mode = 'list', lines = input.value.split('\n');
+      function syncRecovery() {
+        input.value = lines.join('\n');
+        // Text inputs strip newlines; retain the canonical multiline draft separately.
+        const nonempty = lines.map(x=>x.trim()).filter(Boolean);
+        hint.textContent = `共 ${nonempty.length} 筆` + (new Set(nonempty).size !== nonempty.length ? ' · 有重複備援碼' : '');
+        cardMark();
+      }
+      const oldReadRecovery = row.readRecovery;
+      row.readRecovery = () => {
+        const available = originalRecovery.slice();
+        return lines.map(x=>x.trim()).filter(Boolean).map((code,i)=>{
+          const j=available.findIndex(x=>x.code===code);
+          if(j>=0)return available.splice(j,1)[0];
+          const k=i+':'+code;
+          if(!draftIds.has(k))draftIds.set(k,crypto.randomUUID());
+          return {id:draftIds.get(k),code,used:false,usedAt:null};
+        });
+      };
+      if(key==='recovery') lines=originalRecovery.map(x=>x.code);
+      function drawRecovery() {
+        list.hidden=mode!=='list'; bulk.hidden=mode!=='bulk'; add.hidden=mode!=='list';
+        editor.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+        bulk.value=lines.join('\n'); list.replaceChildren();
+        lines.forEach((code,i)=>{
+          const line=document.createElement('div'); line.className='cm-recovery-line';
+          const number=document.createElement('span'); number.textContent=i+1;
+          const field=document.createElement('input'); field.type=row.classList.contains('cm-item-hidden')?'password':'text'; field.value=code; field.placeholder='備援碼';
+          field.oninput=()=>{lines[i]=field.value;syncRecovery();};
+          const del=document.createElement('button');del.type='button';del.textContent='×';del.title='刪除備援碼';del.onclick=()=>{lines.splice(i,1);drawRecovery();syncRecovery();};
+          line.append(number,field,del);list.append(line);
+        });
+        bulk.style.webkitTextSecurity=row.classList.contains('cm-item-hidden')?'disc':'none';
+        const nonempty=lines.map(x=>x.trim()).filter(Boolean);hint.textContent=`共 ${nonempty.length} 筆`+(new Set(nonempty).size!==nonempty.length?' · 有重複備援碼':'');
+      }
+      editor.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;drawRecovery();});
+      bulk.oninput=()=>{lines=bulk.value.split(/\r?\n/);syncRecovery();};
+      add.onclick=()=>{lines.push('');drawRecovery();list.lastElementChild?.querySelector('input').focus();syncRecovery();};
       const copy = row.querySelector('.cm-copy-item');
       copy.disabled = !input.value;
       input.addEventListener('input', () => { copy.disabled = !input.value; });
@@ -1939,6 +2027,12 @@ registerPlugin('card', {
       function updateKind() {
         const current = row.dataset.kind;
         renderTypeChange(kindButton, key, current, false);
+        input.placeholder = current === 'recovery' ? '備援碼，以逗號或空格分隔' : '值';
+        copy.hidden = current === 'recovery';
+        input.hidden = current === 'recovery';
+        editor.hidden = current !== 'recovery';
+        row.classList.toggle('cm-recovery-row',current === 'recovery');
+        if(current === 'recovery') drawRecovery();
         const label = itemTypes.get(current) || current;
         const original = key && key !== current ? (itemTypes.get(key) || key) + ' → ' : '';
         kindButton.setAttribute('aria-label', '變更類型：' + original + label);
@@ -1946,6 +2040,7 @@ registerPlugin('card', {
       updateKind();
       kindButton.addEventListener('click', () => {
         openTypePicker(kindButton, key, row.dataset.kind, next => {
+          if(next === 'recovery' && row.dataset.kind !== 'recovery') lines = input.value ? [input.value] : [];
           row.dataset.kind = next;
           updateKind();
           cardMark();
@@ -1955,6 +2050,7 @@ registerPlugin('card', {
       function updateEye() {
         const masked = row.classList.contains('cm-item-hidden');
         input.type = masked ? 'password' : 'text';
+        if(row.dataset.kind === 'recovery') drawRecovery();
         eye.innerHTML = `
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>
@@ -1984,6 +2080,7 @@ registerPlugin('card', {
         }
         const deleted = row.classList.toggle('cm-item-deleted');
         kindButton.disabled = input.disabled = eye.disabled = deleted;
+        editor.inert = deleted;
         copy.disabled = deleted || !input.value;
         if (deleted) remove.textContent = '復原';
         else remove.innerHTML = removeIcon;
@@ -2075,7 +2172,7 @@ registerPlugin('card', {
         openSortPopup(itemsContainer, '.cm-item-row:not(.cm-item-deleted)', function(row) {
           var inp = row.querySelector('input');
           var type = itemTypes.get(row.dataset.kind) || row.dataset.kind;
-          var val = row.classList.contains('cm-item-hidden') ? '已隱藏' : (inp ? inp.value : '');
+          var val = row.dataset.kind === 'recovery' ? '備援碼' : row.classList.contains('cm-item-hidden') ? '已隱藏' : (inp ? inp.value : '');
           if (val.length > 30) val = val.substring(0, 30) + '…';
           return { type: type, val: val };
         }, '排序項目');
@@ -2255,8 +2352,9 @@ registerPlugin('card', {
         group.querySelectorAll('.cm-item-row:not(.cm-item-deleted)').forEach(row => {
           const key = row.dataset.kind;
           const value = row.querySelector('input').value.trim();
-          if (!value) return;
-          const item = key === 'modal' ? { [value]: value, modal: value } : { [key]: value };
+          if (!value && key !== 'recovery') return;
+          const item = key === 'modal' ? { [value]: value, modal: value } : { [key]: key === 'recovery' ? JSON.stringify(row.readRecovery()) : value };
+          if (key === 'recovery' && !row.readRecovery().length) return;
           if (row.classList.contains('cm-item-hidden')) item._hidden = true;
           if (row.dataset.shareItemId && row.dataset.shareItemKind === key) item._cardShareItemId = row.dataset.shareItemId;
           items.set(row, item);
