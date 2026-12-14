@@ -266,12 +266,13 @@ registerPlugin('bookmark-editor', {
     this.root.showModal();
   },
   close() {
+    if(this.noteShotPending)return;
     const done = () => { this.noteShotSeq=(this.noteShotSeq||0)+1;this.root.close(); this.dirty = false; };
     if (this.dirty && typeof confirmLeave === 'function') confirmLeave(true, done);
     else if (this.dirty && !confirm('放棄尚未儲存的修改？')) return;
     else done();
   },
-  save(edit=false) {
+  async save(edit=false) {
     if(this.noteShotPending)return;
     if (!this.updateThemeWarning(true)) {
       this.showStep(1);
@@ -287,6 +288,23 @@ registerPlugin('bookmark-editor', {
     const notionId = this.type === 'note' ? notionUrl?.sources[0]?.pageId : undefined;
 
     if(this.id && this.originalType==='note' && this.type==='url' && this.originalContent && !confirm('轉換成網址將移除原筆記內容，確定繼續？'))return;
+    if(this.type==='note' && this.$('bmAutoSnapshot').checked && String(content??'').trim()){
+      const seq=this.noteShotSeq=(this.noteShotSeq||0)+1;
+      const controls=['bmWizardSave','bmWizardNext','bmWizardBack','bmAutoSnapshot'];
+      this.noteShotPending=true;
+      controls.forEach(id=>this.$(id).disabled=true);
+      this.$('bmFormatGrid').inert=true;
+      try{
+        const shot=await window.bmNoteSnapshotPair(content,this.originalLang,title);
+        if(seq!==this.noteShotSeq)return;
+        if(!shot.thumbnail||!shot.thumbnailDark)throw Error('empty snapshot');
+        this.thumbnail=shot.thumbnail;this.thumbnailDark=shot.thumbnailDark;
+        this.refreshNoteShot();
+      }catch(e){if(seq===this.noteShotSeq){console.warn(e);this.toast('快照產生失敗，請重試');}return;}
+      finally{
+        if(seq===this.noteShotSeq){this.noteShotPending=false;controls.forEach(id=>this.$(id).disabled=false);this.$('bmFormatGrid').inert=false;}
+      }
+    }
     const isNew=!this.id; const fav=window.plugins['bookmark-data'].save({ type:this.type, id: this.id, title, url, content, thumbnail: this.thumbnail, thumbnailDark:this.type==='note'?this.thumbnailDark:null, autoSnapshot:this.type==='note'&&this.$('bmAutoSnapshot').checked, themeIds: this.checkedThemes(), notionUrl: notionUrl || undefined, notionId, codeLang: this.type === 'note' ? this.originalLang : undefined, newThemes: this.pendingThemes });
     this.dirty = false; this.root.close(); this.toast(this.id ? '書籤已更新' : '書籤已新增'); if(this.type==='note'&&edit) window.bmOpenReader?.(fav.title,fav.content,fav.notionId,fav.codeLang,fav.id,null,{edit:true});
   }
