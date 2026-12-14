@@ -124,7 +124,7 @@ registerPlugin('bookmark-guest', {
         }
         target.append(themes);
       }
-      const address = (isNote ? entry.card.notionUrl || entry.card.url : entry.card.url) || '';
+      const address = (isNote ? (typeof entry.card.notionUrl==='string'?entry.card.notionUrl:entry.card.notionUrl?.sources?.[0]?.url) || entry.card.url : entry.card.url) || '';
       if (address) {
         const url = document.createElement('div'); url.className = 'bm-guest-url';
         const text = document.createElement('span'); text.textContent = address; url.append(icon('link'), text); target.append(url);
@@ -221,7 +221,7 @@ registerPlugin('bookmark-guest', {
         const preview = button(entry.card.title || '未命名書籤', () => toggleReader(entry));
         preview.className = 'bm-guest-preview';
         if (entry.card.thumbnail) {
-          const image = document.createElement('img'); image.src = entry.card.thumbnail; image.alt = '';
+          const image = document.createElement('img'); if(window.bmBindSnapshot)window.bmBindSnapshot(image,entry.card);else image.src=entry.card.thumbnail; image.alt = '';
           image.onerror = () => image.remove(); preview.prepend(image);
         }
         const summary = document.createElement('p');

@@ -195,6 +195,8 @@ registerPlugin('bookmark-import', {
     function confirmImport() {
       if (!importPendingData) return;
       var bmData = window.bmGetData();
+      importPendingData=window.plugins['bookmark-data'].normalize(importPendingData);
+      const idMap=new Map();
       var addedThemes = 0;
       var existingThemeIds = new Set(bmData.themes.map(function(t) { return t.id; }));
       importPendingData.themes.forEach(function(t) {
@@ -208,6 +210,7 @@ registerPlugin('bookmark-import', {
       });
       var addedCount = 0, overwrittenCount = 0, skippedCount = 0;
       importPendingData.favorites.forEach(function(fav, idx) {
+        const originalId=fav.id;
         var info = importDupInfo[idx] || {};
         var action = importDupActions[idx] || 'skip';
         // Prefer URL match; fall back to ID match (skip -1 = intra-file dup, no target to overwrite)
@@ -216,12 +219,13 @@ registerPlugin('bookmark-import', {
           : undefined;
         if (existIdx !== undefined) {
           if (action === 'overwrite') {
+            fav.id=bmData.favorites[existIdx].id; idMap.set(originalId,fav.id);
             bmData.favorites[existIdx] = fav;
             overwrittenCount++;
           } else if (action === 'add') {
             // Always regenerate ID to avoid collision
             fav.id = 'fav_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-            bmData.favorites.push(fav);
+            idMap.set(originalId,fav.id);bmData.favorites.push(fav);
             addedCount++;
           } else {
             skippedCount++;
@@ -229,14 +233,18 @@ registerPlugin('bookmark-import', {
         } else {
           if (action === 'add') {
             if (!fav.id) fav.id = 'fav_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-            bmData.favorites.push(fav);
+            idMap.set(originalId,fav.id);bmData.favorites.push(fav);
             addedCount++;
           } else {
             skippedCount++;
           }
         }
       });
-      if (addedThemes || addedCount || overwrittenCount) { window.bmSaveData(); window.renderBookmarks(); }
+      for(const [key,state] of Object.entries(importPendingData.sortSettings||{})){if(!state||typeof state!=='object')continue;const old=bmData.sortSettings[key];const ids=(Array.isArray(state.ids)?state.ids:[]).map(id=>idMap.get(id)||id).filter(id=>bmData.favorites.some(f=>f.id===id));bmData.sortSettings[key]={...state,ids:[...new Set([...ids,...(old?.ids||[])])]};}
+      if(importPendingData.ribbonNames && typeof importPendingData.ribbonNames==='object') bmData.ribbonNames={...importPendingData.ribbonNames,...bmData.ribbonNames};
+      if(Array.isArray(importPendingData.ribbonEnabled)) bmData.ribbonEnabled=[...new Set([...(bmData.ribbonEnabled||[]),...importPendingData.ribbonEnabled])];
+      bmData.customIcons=[...new Set([...(bmData.customIcons||[]),...(Array.isArray(importPendingData.customIcons)?importPendingData.customIcons:[])])];
+      if (importPendingData.ribbonEnabled || importPendingData.ribbonNames || importPendingData.customIcons?.length || addedThemes || addedCount || overwrittenCount || Object.keys(importPendingData.sortSettings||{}).length) { window.bmSaveData(); window.renderBookmarks(); }
       ModalManager.closeDialog(bmImportModalBg);
       var parts = [];
       if (addedCount > 0) parts.push('新增 ' + addedCount + ' 個');

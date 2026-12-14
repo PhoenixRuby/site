@@ -4,7 +4,7 @@ var sortWrapper = document.createElement('div');
     '<dialog id="sortDialogModalBg" class="app-dialog priority-sort-dialog" aria-labelledby="sortDialogTitle"><div class="priority-sort-popup app-dialog-panel-medium">' +
       '<header class="app-modal-header">' +
         '<span class="app-modal-header-icon" aria-hidden="true">' +
-          '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 15 12 20 17 15"/><polyline points="17 9 12 4 7 9"/></svg>' +
+          '<span data-svgicon="sort"></span>' +
         '</span>' +
         '<div class="app-modal-header-info">' +
           '<h2 id="sortDialogTitle" class="app-modal-header-title">' + options.title + '</h2>' +

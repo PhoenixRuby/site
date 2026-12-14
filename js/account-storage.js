@@ -6,7 +6,7 @@ const AccountStorage = (() => {
   const decoder = new TextDecoder();
   const legacyKeys = new Set([
     'site_data', 'card_order', 'card_show_preview', 'card_preview_open', 'bookmarkData',
-    'bookmarkTheme', 'bookmarkTabPos', 'bookmarkTabOverflow', 'bookmark_recent_notes',
+    'bookmarkTheme', 'bookmarkTabPos', 'bookmarkTabOverflow', 'bookmarkHoverPreview', 'bookmark_recent_notes', 'bookmark_search_history',
     'imgStampData', 'qrCodeData', 'requestCollector_ps', 'requestCollector_bash',
     'site.crypto.settings', 'chat_full_profiles_v1', 'chat_environment_profiles_v1', 'chat_device_config_v1',
     'chat_auto_timestamp', 'wsl_runbook_v2', 'wsl_profiles_v1', 'cicd_profiles_v1',
@@ -20,6 +20,7 @@ const AccountStorage = (() => {
     ['bookmarkTheme', ['書籤', '目前選取的主題']],
     ['bookmarkTabPos', ['書籤', '主題標籤位置']],
     ['bookmarkTabOverflow', ['書籤', '主題標籤排列方式']],
+    ['bookmarkHoverPreview', ['書籤', '滑鼠快照預覽']],
     ['bookmark_recent_notes', ['書籤', '最近開啟的筆記']],
     ['site.crypto.settings', ['卡片', 'Crypto 設定']],
     ['chat_full_profiles_v1', ['卡片', '聊天設定']],

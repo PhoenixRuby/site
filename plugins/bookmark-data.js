@@ -83,9 +83,39 @@ registerPlugin('bookmark-data', {
       }
     };
   },
+
+  normalize(data) {
+    if (!data || !Array.isArray(data.themes) || !Array.isArray(data.favorites)) return null;
+    if (!data.themes.some(t=>t.id==='all')) data.themes.unshift({id:'all',name:'全部收藏',icon:'📚'});
+    const valid = v => typeof v==='number' && Number.isFinite(v) && v>0 && v<=Date.now();
+    for (const f of data.favorites) {
+      f.themeIds = Array.isArray(f.themeIds) ? f.themeIds : f.themeId ? [f.themeId] : []; delete f.themeId;
+      const stamp=Number(/^fav_(\d{13})(?:_|$)/.exec(f.id||'')?.[1]);
+      if (!Object.hasOwn(f,'createdAt')) f.createdAt=valid(stamp)?stamp:null;
+      else if (!valid(f.createdAt)) f.createdAt=null;
+      if (!valid(f.updatedAt)) f.updatedAt=null;
+      f.isFavorite=f.isFavorite===true;
+      f.favoriteRibbon=f.isFavorite?(["yellow","red","blue","green","purple","orange","gray"].includes(f.favoriteRibbon)?f.favoriteRibbon:"yellow"):null;
+    }
+    const ribbonKeys=['yellow','red','blue','green','purple','orange','gray'];
+    data.ribbonEnabled=Array.isArray(data.ribbonEnabled)?ribbonKeys.filter(k=>data.ribbonEnabled.includes(k)):ribbonKeys.filter(k=>k==='yellow'||data.favorites.some(f=>f.favoriteRibbon===k));
+    if (!data.sortSettings || typeof data.sortSettings!=='object' || Array.isArray(data.sortSettings)) data.sortSettings={};
+    if (!Array.isArray(data.customIcons)) data.customIcons=[];
+    return data;
+  },
+  snapshot(data, favorites=data.favorites, themes=data.themes) {
+    const result=JSON.parse(JSON.stringify({...data,favorites,themes}));
+    const ids=new Set(favorites.map(f=>f.id));
+    const categories=new Set(['all','__recent','__favorite',...themes.map(t=>t.id)]);
+    for(const key of Object.keys(result.sortSettings||{})) {
+      if(!categories.has(key)) delete result.sortSettings[key];
+      else if(Array.isArray(result.sortSettings[key].ids)) result.sortSettings[key].ids=result.sortSettings[key].ids.filter(id=>ids.has(id));
+    }
+    return this.normalize(result);
+  },
   get() { return window.bmGetData(); },
   commit() { window.bmSaveData(); window.renderBookmarks(); },
-  async save(input) {
+  save(input) {
     // Data-layer validation prevents unclassified bookmarks from other callers.
     const ids = Array.isArray(input.themeIds) ? [...new Set(input.themeIds.filter(id => typeof id === 'string' && id !== 'all'))] : [];
     const data = this.get();
@@ -94,18 +124,16 @@ registerPlugin('bookmark-data', {
     if (!ids.length || ids.some(id => !allowed.has(id))) throw new Error('請至少選擇一個有效主題');
     input = { ...input, themeIds: ids };
     const editing = input.id && data.favorites.find(f => f.id === input.id);
-    const fav = editing ? { ...editing } : { id: 'fav_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7) };
-    const fields = ['themeIds','title','url','content','thumbnail','notionUrl','notionId','codeLang'];
+    const fav = editing || { id: 'fav_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7) };
+    const fields = ['type','themeIds','title','url','content','thumbnail','thumbnailDark','notionUrl','notionId','codeLang','autoSnapshot'];
+    const changed=fields.some(key=>JSON.stringify(fav[key])!==JSON.stringify(input[key]));
     fields.forEach(key => { fav[key] = input[key]; });
+    if (!editing) fav.createdAt=fav.updatedAt=Date.now();
+    else if(changed) fav.updatedAt=Date.now();
     delete fav.themeId;
-    const favorites = editing ? data.favorites.map(item => item === editing ? fav : item) : [...data.favorites, fav];
-    const themes = [...data.themes, ...pending];
-    AccountStorage.setItem('bookmarkData', JSON.stringify({ ...data, favorites, themes }));
-    await AccountStorage.flush();
-    data.favorites = favorites;
-    data.themes = themes;
-    window.renderBookmarks();
-    renderToolbar();
+    if (!editing) data.favorites.push(fav);
+    if (Array.isArray(input.newThemes) && input.newThemes.length) data.themes.push(...input.newThemes);
+    this.commit();
     return fav;
   },
   remove(id) {

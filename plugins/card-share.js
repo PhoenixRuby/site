@@ -783,7 +783,9 @@
     ribbon.dataset.tooltip = label;
     ribbon.setAttribute('role', 'img');
     ribbon.setAttribute('aria-label', label);
-    element('span', '', ribbon).className = 'card-share-ribbon-fabric';
+    const corner = element('span', '', ribbon);
+    corner.className = 'card-share-corner';
+    corner.innerHTML = resolveIcon('share');
   }
 
   registerPlugin('card-share', {

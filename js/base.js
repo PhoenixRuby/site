@@ -172,6 +172,7 @@ function switchMode(mode) {
   localStorage.setItem(VIEW_MODE_KEY, mode);
   renderToolbar();
 
+  window.bmCleanupScroll?.();
   // ── Common cleanup ──
   var countdown = document.querySelector('.countdown-container');
   var wrapper = document.getElementById('app-content');
@@ -183,7 +184,7 @@ function switchMode(mode) {
     wrapper.classList.remove('bookmark-mode');
   }
   var oldSidebar = document.getElementById('bmSidebar');
-  if (oldSidebar) oldSidebar.remove();
+  if (oldSidebar) { oldSidebar._cleanup?.(); oldSidebar.remove(); }
   document.body.classList.remove('bm-active', 'bm-pos-top', 'bm-pos-bottom', 'bm-pos-left', 'bm-pos-right');
   document.body.style.paddingTop = ''; document.body.style.paddingBottom = ''; document.body.style.paddingLeft = ''; document.body.style.paddingRight = '';
 

@@ -1,3 +1,37 @@
+// Bookmark search history (account-local, shared across search entry points).
+window.bmSearchHistory=(()=>{const key='bookmark_search_history';function read(){try{return JSON.parse(AccountStorage.getItem(key)||'[]').filter(x=>Array.isArray(x.tags)&&x.tags.length);}catch(e){return [];}}function write(items){try{AccountStorage.setItem(key,JSON.stringify(items.slice(0,100)));}catch(e){console.warn(e);}}function save(item){if(!item.tags.length)return;const v={tags:item.tags.slice(),logic:item.logic,scopes:item.scopes.slice().sort(),matchCase:!!item.matchCase};const sig=JSON.stringify(v);write([v,...read().filter(x=>JSON.stringify(x)!==sig)]);}function attach(bar,ref,restore){const b=document.createElement('button');b.type='button';b.className='bm-history-toggle';b.dataset.tooltip='最近搜尋';b.setAttribute('aria-label','最近搜尋');b.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 12a9 9 0 1 1 3 6M3 5v7h7M12 7v5l4 2"/></svg>';bar.insertBefore(b,ref);b.onclick=()=>{const old=document.querySelector('.bm-history-panel');if(old){old.remove();return;}const panel=document.createElement('div');panel.className='bm-history-panel';document.body.append(panel);const r=bar.getBoundingClientRect();panel.style.left=r.left+'px';panel.style.top=r.bottom+'px';panel.style.width=r.width+'px';function render(){panel.replaceChildren();const items=read(),head=document.createElement('div');head.className='bm-history-head';head.textContent='最近搜尋 ('+items.length+'/100)';const clear=document.createElement('button');clear.textContent='清除全部';clear.onclick=()=>{if(confirm('清除全部搜尋紀錄？')){write([]);render();}};head.append(clear);panel.append(head);items.forEach((item,i)=>{const row=document.createElement('div');row.className='bm-history-row';const use=document.createElement('button');use.className='bm-history-use';item.tags.forEach((t,j)=>{const chip=document.createElement('span');chip.className='bmsc-stag bmsc-stag-c'+(j<10?j:'x');chip.textContent=t;use.append(chip);});const meta=document.createElement('small');meta.textContent=item.logic+' · '+item.scopes.map(s=>({title:'標題',content:'內文',url:'網址',theme:'主題'}[s]||s)).join('/')+(item.matchCase?' · Aa':'');use.append(meta);use.onclick=()=>{panel.remove();save(item);restore(item);};const del=document.createElement('button');del.textContent='×';del.onclick=()=>{write(read().filter((_,j)=>i!==j));render();};row.append(use,del);panel.append(row);});}render();const dismiss=e=>{if(!panel.isConnected){document.removeEventListener('pointerdown',dismiss,true);return;}if(!panel.contains(e.target)&&!b.contains(e.target)){panel.remove();document.removeEventListener('pointerdown',dismiss,true);}};document.addEventListener('pointerdown',dismiss,true);};}return {save,attach};})();
+// Shared search workspace: reserve the actual toolbar rectangle in every orientation.
+window.bmSearchWorkspace = (function() {
+  let active = null, toolbar = null, resize = null, mutations = null;
+  function layout() {
+    if (!active) return;
+    const next = document.getElementById('toolbar');
+    if (next !== toolbar) { resize?.disconnect(); toolbar = next; if (toolbar) resize?.observe(toolbar); }
+    const r = toolbar?.getBoundingClientRect();
+    const side = ['left','right','top','bottom'].find(s => toolbar?.classList.contains('tb-' + s));
+    const offsets = {top:0,right:0,bottom:0,left:0};
+    if (r && side && r.width && r.height) offsets[side] = Math.ceil(side === 'left' || side === 'right' ? r.width : r.height);
+    Object.entries(offsets).forEach(([key,value]) => active.el.style.setProperty(key,value+'px'));
+  }
+  function close(el) {
+    if (active?.el !== el) return;
+    active = null; resize?.disconnect(); mutations?.disconnect(); toolbar = null;
+    window.removeEventListener('resize', layout);
+  }
+  function open(el, onClose) {
+    if (active && active.el !== el) active.onClose();
+    close(el); active = {el,onClose};
+    resize = new ResizeObserver(layout);
+    mutations = new MutationObserver(() => {
+      if (window.viewMode !== 'bookmark') { active?.onClose(); return; }
+      layout();
+    });
+    mutations.observe(document.body,{childList:true,attributes:true,attributeFilter:['class','data-view-mode']});
+    window.addEventListener('resize',layout); layout();
+  }
+  return {open,close};
+})();
+
 registerPlugin('bookmark-search', {
   icon: 'seachbookmark',
   label: '書籤搜尋',
@@ -8,13 +42,14 @@ registerPlugin('bookmark-search', {
   load: function() {
 	this.init();
   },
-  open() {
-    if (typeof this.openSearchPanel === 'function') this.openSearchPanel();
+  open(options) {
+    if (typeof this.openSearchPanel === 'function') this.openSearchPanel(options);
   },
   init(){
     // ── DOM ──────────────────────────────────────────────────────────
     var el = document.createElement('div');
     el.innerHTML = '<div class="bm-search-bg" id="bmSearchBg"><div class="bm-search-box">' +
+      '<header class="app-modal-header"><span class="app-modal-header-icon" aria-hidden="true">' + resolveIcon('search') + '</span><div class="app-modal-header-info"><h2 class="app-modal-header-title">搜尋主題／標題</h2><p class="app-modal-header-subtitle">搜尋所有分類的書籤</p></div><button type="button" class="app-modal-header-close" id="bmSearchClose" aria-label="關閉">×</button></header>' +
       '<div class="bm-search-header">' +
         '<div class="bm-tag-input-wrap" id="bmTagInputWrap">' +
           '<input class="bm-search-input" id="bmSearchInput" placeholder="搜尋書籤...">' +
@@ -22,6 +57,7 @@ registerPlugin('bookmark-search', {
         '<button class="bm-search-selall" id="bmSearchSelAll" style="display:none">全選</button>' +
       '</div>' +
       '<div class="bm-search-fields">' +
+        '<button type="button" class="bm-search-logic bmsc-logic bm-quick-logic" id="bmSearchLogic"><span class="bm-logic-words"><span>and</span><span>or</span></span></button>' +
         '<label><input type="checkbox" id="bsFieldTitle" checked>標題</label>' +
         '<label><input type="checkbox" id="bsFieldTheme" checked>主題</label>' +
         '<label><input type="checkbox" id="bsFieldUrl" checked>URL</label>' +
@@ -57,7 +93,7 @@ registerPlugin('bookmark-search', {
       bmTagInputWrap.querySelectorAll('.bm-stag').forEach(function(t) { t.remove(); });
       searchTags.forEach(function(tag, idx) {
         var chip = document.createElement('span');
-        chip.className = 'bm-stag';
+        chip.className = 'bm-stag bmsc-stag-c' + (idx <= 9 ? idx : 'x');
         chip.innerHTML = escHtml(tag) + '<span class="bm-stag-x" data-idx="' + idx + '">&times;</span>';
         bmTagInputWrap.insertBefore(chip, bmSearchInput);
       });
@@ -79,6 +115,7 @@ registerPlugin('bookmark-search', {
       if (searchTags.indexOf(val) === -1) searchTags.push(val);
       bmSearchInput.value = '';
       renderTags();
+      window.bmSearchHistory.save({tags:searchTags,logic,scopes:[...[["Title","title"],["Theme","theme"],["Url","url"],["Note","content"]]].filter(([id])=>document.getElementById("bsField"+id).checked).map(x=>x[1]),matchCase:false});
       doSearch();
     }
 
@@ -87,7 +124,8 @@ registerPlugin('bookmark-search', {
     });
 
     bmSearchInput.addEventListener('keydown', function(e) {
-      if (e.key === ',' || e.key === 'Enter') {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter') {
         e.preventDefault();
         commitInputAsTag();
       } else if (e.key === 'Backspace' && bmSearchInput.value === '' && searchTags.length > 0) {
@@ -97,25 +135,18 @@ registerPlugin('bookmark-search', {
       }
     });
 
-    // comma typed as input char (some IME scenarios)
-    bmSearchInput.addEventListener('input', function() {
-      var val = bmSearchInput.value;
-      if (val.indexOf(',') !== -1) {
-        val.split(',').forEach(function(part) {
-          part = part.trim();
-          if (part && searchTags.indexOf(part) === -1) searchTags.push(part);
-        });
-        bmSearchInput.value = '';
-        renderTags();
-        doSearch();
-      } else {
-        doSearch();
-      }
+    bmSearchInput.dataset.tooltip = '按 Enter 新增搜尋關鍵字，逗號及空格可作為搜尋內容';
+    bmSearchInput.addEventListener('input', function(e) {
+      if (!e.isComposing) doSearch();
     });
+    bmSearchInput.addEventListener('compositionend', function() { doSearch(); });
 
     // ── Close / open ─────────────────────────────────────────────────
     function closeSearch() {
+      document.querySelector('.bm-history-panel')?.remove();
       bmSearchBg.classList.remove('open');
+      window.bmSearchWorkspace.close(bmSearchBg);
+      resultScroll?.destroy(); resultScroll=null;
       searchTags = [];
       bmSearchInput.value = '';
       renderTags();
@@ -128,8 +159,15 @@ registerPlugin('bookmark-search', {
     }
 
     bindPopup(bmSearchBg, closeSearch);
+    document.getElementById('bmSearchClose').addEventListener('click', closeSearch);
 
-    function openSearch() {
+    let quickOptions=null, logic='OR';
+    window.bmSearchHistory.attach(bmTagInputWrap.parentElement,null,item=>{searchTags=item.tags.slice();bmSearchInput.value='';logic=item.logic;syncLogic();for(const [id,key] of [['Title','title'],['Theme','theme'],['Url','url'],['Note','content']])document.getElementById('bsField'+id).checked=item.scopes.includes(key);renderTags();doSearch();});
+    const logicBtn=document.getElementById('bmSearchLogic');
+    function syncLogic(){logicBtn.dataset.logic=logic.toLowerCase();logicBtn.dataset.tooltip='切換 AND／OR 搜尋條件';}
+    logicBtn.onclick=()=>{logic=logic==='AND'?'OR':'AND';syncLogic();doSearch();};
+    function openSearch(options) {
+      quickOptions=options||null; logic=options?.logic==='AND'?'AND':'OR';syncLogic();
       searchTags = [];
       selectedFavIds = new Set();
       currentSearchMatches = [];
@@ -139,7 +177,9 @@ registerPlugin('bookmark-search', {
       bmSearchCount.textContent = '';
       hideActionRows();
       updateSelectionUI();
+      window.bmSearchWorkspace.open(bmSearchBg, closeSearch);
       bmSearchBg.classList.add('open');
+      if(options?.tags?.length){searchTags=options.tags.slice();renderTags();doSearch();}
       setTimeout(function() { bmSearchInput.focus(); }, 100);
     }
 
@@ -223,32 +263,21 @@ registerPlugin('bookmark-search', {
 
     // highlight all tag occurrences in text (merged ranges)
     function highlightMulti(text, tags) {
-      if (!tags || tags.length === 0) return escHtml(text);
-      var lower = text.toLowerCase();
-      var ranges = [];
-      tags.forEach(function(tag) {
-        var q = tag.toLowerCase();
-        var i = lower.indexOf(q);
-        while (i !== -1) { ranges.push([i, i + tag.length]); i = lower.indexOf(q, i + 1); }
-      });
-      if (ranges.length === 0) return escHtml(text);
-      ranges.sort(function(a,b) { return a[0]-b[0]; });
-      var merged = [ranges[0].slice()];
-      for (var i = 1; i < ranges.length; i++) {
-        var last = merged[merged.length-1];
-        if (ranges[i][0] <= last[1]) last[1] = Math.max(last[1], ranges[i][1]);
-        else merged.push(ranges[i].slice());
-      }
-      var result = '', pos = 0;
-      merged.forEach(function(r) {
-        result += escHtml(text.substring(pos, r[0])) + '<span class="bm-search-highlight">' + escHtml(text.substring(r[0], r[1])) + '</span>';
-        pos = r[1];
-      });
-      return result + escHtml(text.substring(pos));
+      const lower = text.toLowerCase(), ranges = [];
+      tags.forEach((tag, idx) => { if (!tag) return; let i = lower.indexOf(tag.toLowerCase()); while(i !== -1) { ranges.push({s:i,e:i+tag.length,idx}); i=lower.indexOf(tag.toLowerCase(),i+1); } });
+      ranges.sort((a,b)=>a.s-b.s || a.idx-b.idx);
+      let out='', pos=0;
+      for (const r of ranges) { if(r.s<pos) continue; out+=escHtml(text.slice(pos,r.s))+'<span class="bmsc-hl-'+(r.idx<=9?r.idx:'x')+'">'+escHtml(text.slice(r.s,r.e))+'</span>'; pos=r.e; }
+      return out+escHtml(text.slice(pos));
     }
 
     // ── Search logic ─────────────────────────────────────────────────
+    let resultScroll=null;
     function doSearch() {
+      resultScroll?.destroy(); resultScroll=null;
+      try { runSearch(); } finally { if(typeof NiceScroll==='function' && bmSearchBg.classList.contains('open')) resultScroll=new NiceScroll(bmSearchResults); }
+    }
+    function runSearch() {
       var bmData = window.bmGetData();
       var getThemeName = window.bmGetThemeName;
       hideActionRows();
@@ -273,6 +302,7 @@ registerPlugin('bookmark-search', {
 
       currentSearchMatches = [];
       bmData.favorites.forEach(function(f) {
+        if(quickOptions?.ids&&!quickOptions.ids.includes(f.id))return;
         var mTitle = false, mUrl = false, mNote = false, mThemeIds = [];
 
         allTags.forEach(function(tag) {
@@ -288,7 +318,8 @@ registerPlugin('bookmark-search', {
           }
         });
 
-        if (mTitle || mUrl || mNote || mThemeIds.length > 0) {
+        const matchesTag = tag => {const q=tag.toLowerCase();return (fTitle && (f.title||'').toLowerCase().includes(q)) || (fUrl && (f.url||'').toLowerCase().includes(q)) || (fNote && (f.content||'').toLowerCase().includes(q)) || (fTheme && getThemeName && (f.themeIds||[]).some(tid=>(getThemeName(tid)||'').toLowerCase().includes(q)));};
+        if (allTags[logic==='AND'?'every':'some'](matchesTag)) {
           currentSearchMatches.push({ fav: f, mTitle: mTitle, mUrl: mUrl, mNote: mNote, mThemeIds: mThemeIds });
         }
       });
@@ -453,7 +484,7 @@ registerPlugin('bookmark-search', {
         if (t.id === 'all') return;
         var opt = document.createElement('option');
         opt.value = t.id;
-        opt.textContent = (t.icon ? t.icon + ' ' : '') + t.name;
+        opt.textContent = (t.icon && !t.icon.startsWith('data:') ? t.icon + ' ' : '') + t.name;
         sel.appendChild(opt);
       });
       if (sel.options.length === 0) { showToast('尚無可用主題，請先新增'); return; }
@@ -537,6 +568,8 @@ registerPlugin('bookmark-search', {
       if (e.ctrlKey && e.key === 'f' && viewMode === 'bookmark' && !document.querySelector('.bm-reader-bg')) {
         e.preventDefault();
         if (bmLauncherBg.classList.contains('open')) { closeLauncher(); return; }
+        if (bmSearchBg.classList.contains('open')) { bmSearchInput.focus(); return; }
+        if (document.getElementById('bmscBg')?.classList.contains('open')) { document.getElementById('bmscInput')?.focus(); return; }
         closeLauncher();
         openLauncher();
       }

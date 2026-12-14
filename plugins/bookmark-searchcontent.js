@@ -8,8 +8,8 @@ registerPlugin('bookmark-searchcontent', {
   load: function() {
 	this.init();
   },
-  open() {
-    if (typeof window.bmOpenSearchContent === 'function') window.bmOpenSearchContent();
+  open(options) {
+    if (typeof window.bmOpenSearchContent === 'function') window.bmOpenSearchContent(options);
   },
   init(){
 
@@ -17,19 +17,21 @@ registerPlugin('bookmark-searchcontent', {
     var el = document.createElement('div');
     el.innerHTML =
       `<div class="bmsc-bg" id="bmscBg">
-        <div class="bmsc-topbar">
+        <header class="app-modal-header"><span class="app-modal-header-icon" aria-hidden="true">${resolveIcon('searchcontent')}</span><div class="app-modal-header-info"><h2 class="app-modal-header-title">搜尋備註內文</h2><p class="app-modal-header-subtitle">搜尋所有分類的書籤與筆記</p></div><button type="button" class="app-modal-header-close" id="bmscCollapse82" data-tooltip="收合搜尋結果" aria-label="收合搜尋結果">‹</button><button type="button" class="app-modal-header-close" id="bmscClose" aria-label="關閉">×</button></header>
+        <div class="bmsc-topbar bm-full-searchbar">
           <div class="bmsc-tag-wrap" id="bmscTagWrap">
             <input class="bmsc-input" id="bmscInput" placeholder="搜尋備註內文...">
           </div>
+          <button type="button" class="bmsc-logic bm-quick-logic" id="bmscLogic"><span class="bm-logic-words"><span>and</span><span>or</span></span></button>
           <span class="bmsc-count" id="bmscCount"></span>
-          <button class="bmsc-close" id="bmscClose">關閉</button>
         </div>
         <div class="bmsc-body" id="bmscBody">
-          <div class="bmsc-list" id="bmscList"></div>
+          <div class="bmsc-list-wrap"><div class="bmsc-list" id="bmscList"></div><footer class="bmsc-status" id="bmscListStatus"></footer></div>
           <div class="bmsc-splitter" id="bmscListSplitter"></div>
-          <div class="bmsc-preview" id="bmscPreview">
+          <div class="bmsc-doc-wrap"><div class="bmsc-preview" id="bmscPreview">
             <div class="bmsc-preview-placeholder">← 點擊左側結果預覽內文</div>
           </div>
+          <footer class="bmsc-status bmsc-doc-status" id="bmscDocStatus"></footer></div>
         </div>
       </div>`;
     document.body.appendChild(el.firstElementChild);
@@ -39,7 +41,10 @@ registerPlugin('bookmark-searchcontent', {
     var bmscInput       = document.getElementById('bmscInput');
     var bmscCount       = document.getElementById('bmscCount');
     var bmscBody        = document.getElementById('bmscBody');
+    const collapse82=document.getElementById('bmscCollapse82');collapse82.onclick=()=>{const closed=bmscBody.classList.toggle('bmsc-collapsed82');collapse82.textContent=closed?'›':'‹';collapse82.dataset.tooltip=closed?'展開搜尋結果':'收合搜尋結果';collapse82.setAttribute('aria-expanded',String(!closed));};
     var bmscList        = document.getElementById('bmscList');
+    const listStatus=document.getElementById('bmscListStatus'),docStatus=document.getElementById('bmscDocStatus');
+    function updateDocStatus(fav,hit){docStatus.textContent=fav?`${hit?.lineNum?'第 '+hit.lineNum+' 行':hit?.label||''} ｜ 共 ${String(fav.content||'').split('\n').length} 行 ｜ ${String(fav.content||'').length.toLocaleString()} 字元 ｜ ${window.bmBookmarkType?.(fav)?.label||''}`:'尚未選取文件';}
     var bmscListSplitter= document.getElementById('bmscListSplitter');
     var bmscPreview     = document.getElementById('bmscPreview');
 
@@ -76,6 +81,7 @@ registerPlugin('bookmark-searchcontent', {
       if (searchTags.indexOf(val) === -1) searchTags.push(val);
       bmscInput.value = '';
       renderTags();
+      saveHistory();
       doSearch();
     }
 
@@ -84,7 +90,8 @@ registerPlugin('bookmark-searchcontent', {
     });
 
     bmscInput.addEventListener('keydown', function(e) {
-      if (e.key === ',' || e.key === 'Enter') {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter') {
         e.preventDefault();
         commitInputAsTag();
       } else if (e.key === 'Backspace' && bmscInput.value === '' && searchTags.length > 0) {
@@ -94,30 +101,23 @@ registerPlugin('bookmark-searchcontent', {
       }
     });
 
-    bmscInput.addEventListener('input', function() {
-      var val = bmscInput.value;
-      if (val.indexOf(',') !== -1) {
-        val.split(',').forEach(function(part) {
-          part = part.trim();
-          if (part && searchTags.indexOf(part) === -1) searchTags.push(part);
-        });
-        bmscInput.value = '';
-        renderTags();
-      }
-      doSearch();
+    bmscInput.dataset.tooltip = '按 Enter 新增搜尋關鍵字，逗號及空格可作為搜尋內容';
+    bmscInput.addEventListener('input', function(e) {
+      if (!e.isComposing) doSearch();
     });
+    bmscInput.addEventListener('compositionend', function() { doSearch(); });
 
     // ── List splitter drag ────────────────────────────────────────────
     bmscListSplitter.addEventListener('mousedown', function(e) {
       e.preventDefault();
       bmscListSplitter.classList.add('dragging');
       var startX = e.clientX;
-      var startW = bmscList.getBoundingClientRect().width;
+      var startW = bmscList.parentElement.getBoundingClientRect().width;
       var bodyW  = bmscBody.getBoundingClientRect().width;
 
       function onMove(e) {
         var newW = Math.max(120, Math.min(bodyW * 0.6, startW + (e.clientX - startX)));
-        bmscList.style.width = newW + 'px';
+        bmscList.parentElement.style.width = newW + 'px';listScroll?.updateScrollbar();previewScrolls.forEach(s=>s.updateScrollbar());
       }
       function onUp() {
         bmscListSplitter.classList.remove('dragging');
@@ -132,10 +132,10 @@ registerPlugin('bookmark-searchcontent', {
 
     function highlightText(text, tags, clsPrefix) {
       if (!tags || tags.length === 0) return AppUtils.escHtml(text);
-      var lower = text.toLowerCase();
+      var lower = norm(text);
       var ranges = [];
       tags.forEach(function(tag, idx) {
-        var q = tag.toLowerCase(), i = lower.indexOf(q);
+        var q = norm(tag), i = lower.indexOf(q);
         while (i !== -1) {
           ranges.push({ s: i, e: i + tag.length, idx: idx });
           i = lower.indexOf(q, i + 1);
@@ -165,31 +165,62 @@ registerPlugin('bookmark-searchcontent', {
     var curPvSplitter  = null;
     var curRenderPane  = null;
 
-    function open() {
+    let quickOptions=null, logic='AND', matchCase=false, scopes=['title','content','url'];
+    const norm=v=>matchCase?String(v||''):String(v||'').toLowerCase();
+    const bar=bmscTagWrap.parentElement;
+    const scopeBox=document.createElement('div');scopeBox.className='bm-full-scopes';
+    for(const [key,label,ico] of [['title','標題','bookmarkTitle'],['content','內文','bookmarkContent'],['url','網址','link']]){const b=document.createElement('button');b.type='button';b.dataset.scope=key;b.dataset.tooltip=label;b.innerHTML=resolveIcon(ico);b.onclick=()=>{if(scopes.includes(key)){if(scopes.length===1)return;scopes=scopes.filter(x=>x!==key);}else scopes.push(key);syncScopes();doSearch();};scopeBox.append(b);}
+    const caseBtn=document.createElement('button');caseBtn.textContent='Aa';caseBtn.className='bm-full-case';caseBtn.onclick=()=>{matchCase=!matchCase;syncScopes();doSearch();};
+    function syncScopes(){scopeBox.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(scopes.includes(b.dataset.scope))));caseBtn.setAttribute('aria-pressed',String(matchCase));caseBtn.dataset.tooltip=matchCase?'區分大小寫':'忽略大小寫';}
+    const sep=()=>Object.assign(document.createElement("i"),{className:"bm-case-separator"});bar.prepend(scopeBox,sep(),caseBtn,sep());syncScopes();
+    function addBtn(ico,label,fn,ref){const b=document.createElement('button');b.type='button';b.className='bm-full-action';b.innerHTML=resolveIcon(ico);b.dataset.tooltip=label;b.onclick=fn;bar.insertBefore(b,ref);return b;}
+    addBtn('cancel','清除全部搜尋條件',()=>{searchTags=[];bmscInput.value='';renderTags();doSearch();bmscInput.focus();},document.getElementById('bmscLogic'));
+    function navigate(d){const hits=[...(activeHitEl?.closest('.bmsc-group')||bmscList).querySelectorAll('.bmsc-hit')];if(!hits.length)return;const i=hits.indexOf(activeHitEl);const h=hits[(i<0?(d>0?0:hits.length-1):(i+d+hits.length)%hits.length)];h.click();h.scrollIntoView({block:'nearest'});}
+    const closeBtn=document.getElementById('bmscClose');closeBtn.dataset.tooltip='關閉';
+    addBtn('search','搜尋',()=>{commitInputAsTag();saveHistory();doSearch();navigate(1);},null).classList.add('bm-full-go');
+    function saveHistory(){window.bmSearchHistory?.save({tags:[...new Set([...searchTags,bmscInput.value.trim()].filter(Boolean))],logic,scopes,matchCase});}
+    window.bmSearchHistory?.attach(bar,null,item=>{searchTags=item.tags.slice();bmscInput.value='';logic=item.logic;scopes=item.scopes.filter(x=>['title','content','url'].includes(x));if(!scopes.length)scopes=['title','content','url'];matchCase=item.matchCase;syncScopes();syncLogic();renderTags();doSearch();});
+    const logicBtn=document.getElementById('bmscLogic');
+    function syncLogic(){logicBtn.dataset.logic=logic.toLowerCase();logicBtn.dataset.tooltip=logic==='AND'?'全部符合':'任一符合';logicBtn.dataset.tooltipSlide='1';}
+    logicBtn.onclick=()=>{logic=logic==='AND'?'OR':'AND';syncLogic();doSearch();};
+    function open(options) {
+      listScroll?.destroy();listScroll=null;clearPreviewScrolls();
+      quickOptions=options||null;matchCase=!!options?.matchCase;scopes=options?.scopes?.length?options.scopes.slice():['title','content','url'];syncScopes();logic=options?.logic==='OR'?'OR':'AND';syncLogic();
       searchTags = [];
       bmscInput.value = '';
       renderTags();
       bmscCount.textContent = '';
-      bmscList.innerHTML = '';
+      bmscList.innerHTML = '';listStatus.textContent='0 份文件 ｜ 0 筆匹配';updateDocStatus(null);
       bmscPreview.innerHTML = '<div class="bmsc-preview-placeholder">← 點擊左側結果預覽內文</div>';
       activeHitEl = null;
       renderVisible = false;
       curFav = null;
+      window.bmSearchWorkspace.open(bmscBg,closePanel);
       bmscBg.classList.add('open');
+      if(options?.tags?.length){searchTags=options.tags.slice();renderTags();doSearch();}
       setTimeout(function() { bmscInput.focus(); }, 80);
     }
 
     function closePanel() {
+      document.querySelector('.bm-history-panel')?.remove();
       bmscBg.classList.remove('open');
+      window.bmSearchWorkspace.close(bmscBg);
+      listScroll?.destroy();listScroll=null;clearPreviewScrolls();
     }
 
     // ── Search ────────────────────────────────────────────────────────
+    let listScroll=null, previewScrolls=[];
+    function clearPreviewScrolls(){previewScrolls.forEach(s=>s.destroy());previewScrolls=[];}
     function doSearch() {
+      listScroll?.destroy();listScroll=null;clearPreviewScrolls();
+      try { runSearch(); } finally { if(typeof NiceScroll==='function' && bmscBg.classList.contains('open')) listScroll=new NiceScroll(bmscList); }
+    }
+    function runSearch() {
       var allTags = searchTags.slice();
       var partial = bmscInput.value.trim();
       if (partial) allTags.push(partial);
 
-      bmscList.innerHTML = '';
+      bmscList.innerHTML = '';listStatus.textContent='0 份文件 ｜ 0 筆匹配';updateDocStatus(null);
       bmscPreview.innerHTML = '<div class="bmsc-preview-placeholder">← 點擊左側結果預覽內文</div>';
       activeHitEl = null;
       curFav = null;
@@ -197,41 +228,48 @@ registerPlugin('bookmark-searchcontent', {
       if (allTags.length === 0) { bmscCount.textContent = ''; return; }
 
       var bmData = window.bmGetData();
-      var totalHits = 0;
+      var totalHits = 0, totalDocs=0;
 
       bmData.favorites.forEach(function(fav) {
-        if (!fav.content) return;
-        var lines = fav.content.split('\n');
+        if(quickOptions?.ids&&!quickOptions.ids.includes(fav.id))return;
+        var lines = (fav.content||'').split('\n');
         var hits = [];
-        lines.forEach(function(line, i) {
-          var matched = allTags.every(function(tag) {
-            return line.toLowerCase().indexOf(tag.toLowerCase()) !== -1;
+        if(scopes.includes('content')) lines.forEach(function(line, i) {
+          var matched = allTags[logic==='OR'?'some':'every'](function(tag) {
+            return norm(line).indexOf(norm(tag)) !== -1;
           });
           if (matched) hits.push({ lineNum: i + 1, lineText: line });
         });
+        for(const [key,label] of [['url','網址'],['title','標題']]) if(scopes.includes(key)&&allTags[logic==='OR'?'some':'every'](tag=>norm(fav[key]).includes(norm(tag)))) hits.unshift({lineNum:0,lineText:fav[key],kind:key,label});
         if (hits.length === 0) return;
-        totalHits += hits.length;
+        totalHits += hits.length;totalDocs++;
 
         var group = document.createElement('div');
         group.className = 'bmsc-group';
 
         var groupTitle = document.createElement('div');
         groupTitle.className = 'bmsc-group-title';
-        groupTitle.innerHTML = '📄 ' + AppUtils.escHtml(fav.title || '（無標題）') +
-          ' <span style="font-weight:400;color:var(--muted)">(' + hits.length + ')</span>';
+        const type=window.bmBookmarkType?.(fav)||{shape:'ext-md',label:'MD',color:'#69b5a7'};
+        groupTitle.innerHTML=resolveIcon(type.shape,type.color)+' <strong class="bmsc-group-name">'+AppUtils.escHtml(fav.title||'（無標題）')+'</strong>';
+        const badge=document.createElement('span');badge.className='bm-type-badge';badge.textContent=type.label;badge.style.setProperty('--bm-type-color',type.color);groupTitle.append(badge);
+        const stats=document.createElement('span');stats.className='bm-result-count bm-result-counts';
+        for(const [kind,icon,label] of [['title','bookmarkTitle','標題'],['content','bookmarkContent','內文'],['url','link','網址']]){const n=hits.filter(h=>(h.kind||'content')===kind).length;if(!n)continue;const stat=document.createElement('span');stat.className='bm-result-stat';stat.dataset.tooltip=label+' '+n;stat.innerHTML=resolveIcon(icon)+'<span class="bm-result-stat-number">'+n+'</span>';stats.append(stat);}groupTitle.append(stats);
         group.appendChild(groupTitle);
 
         hits.forEach(function(hit) {
           var hitEl = document.createElement('div');
           hitEl.className = 'bmsc-hit';
-          hitEl.innerHTML = '<span class="bmsc-hit-line">' + hit.lineNum + '</span>' +
+          hitEl.innerHTML = '<span class="bmsc-hit-line">' + (hit.label||hit.lineNum) + '</span>' +
             highlightText(hit.lineText, allTags, 'bmsc-hl');
 
           hitEl.addEventListener('click', function() {
             if (activeHitEl) activeHitEl.classList.remove('active');
             hitEl.classList.add('active');
             activeHitEl = hitEl;
-            showPreview(fav, allTags, hit.lineNum);
+            bmscList.querySelectorAll('.bmsc-group-title').forEach(x=>x.classList.toggle('active',x===groupTitle));
+            
+            showPreview(fav, allTags, hit.lineNum);updateDocStatus(fav,hit);
+            const count=bmscPreview.querySelector(".bmsc-pv-count");if(count)count.textContent=([...group.querySelectorAll(".bmsc-hit")].indexOf(hitEl)+1)+"/"+hits.length;
           });
           group.appendChild(hitEl);
         });
@@ -244,6 +282,7 @@ registerPlugin('bookmark-searchcontent', {
         bmscList.appendChild(group);
       });
 
+      listStatus.textContent=`${totalDocs} 份文件 ｜ ${totalHits} 筆匹配`;
       bmscCount.textContent = totalHits > 0 ? totalHits + ' 筆結果' : '找不到符合內容';
       if (totalHits === 0) {
         bmscList.innerHTML = '<div class="bmsc-empty">找不到符合的備註內容</div>';
@@ -271,6 +310,7 @@ registerPlugin('bookmark-searchcontent', {
         return;
       }
 
+      clearPreviewScrolls();
       // 保留 renderVisible 狀態（不因點擊新結果而重置）
       bmscPreview.innerHTML = '';
       curFav = fav;
@@ -286,7 +326,8 @@ registerPlugin('bookmark-searchcontent', {
 
       var titleEl = document.createElement('div');
       titleEl.className = 'bmsc-pv-title';
-      titleEl.textContent = fav.title || '（無標題）';
+      titleEl.innerHTML = scopes.includes('title')?highlightText(fav.title||'（無標題）',tags,'bmsc-hl'):AppUtils.escHtml(fav.title||'（無標題）');
+      if(fav.url){const u=document.createElement('div');u.className='bmsc-pv-url';u.innerHTML=scopes.includes('url')?highlightText(fav.url,tags,'bmsc-hl'):AppUtils.escHtml(fav.url);infoMain.appendChild(u);}
       infoMain.appendChild(titleEl);
 
       if ((fav.themeIds || []).length > 0 && getThemeName) {
@@ -303,19 +344,20 @@ registerPlugin('bookmark-searchcontent', {
         infoMain.appendChild(themesEl);
       }
       info.appendChild(infoMain);
+      const nav=document.createElement('div');nav.className='bmsc-pv-nav';const count=document.createElement('span');count.className='bmsc-pv-count';nav.append(count);for(const [d,ico,label] of [[-1,'bookmarkSortUp','上一筆'],[1,'bookmarkSortDown','下一筆']]){const b=document.createElement('button');b.innerHTML=resolveIcon(ico);b.dataset.tooltip=label;b.onclick=()=>navigate(d);nav.append(b);}info.append(nav);
 
       var infoBtns = document.createElement('div');
       infoBtns.className = 'bmsc-pv-info-btns';
 
       var renderToggle = document.createElement('button');
       renderToggle.className = 'bmsc-pv-render-toggle' + (renderVisible ? ' on' : '');
-      renderToggle.textContent = '渲染預覽';
+      renderToggle.innerHTML = '<span>HTML</span><span>預覽</span>';renderToggle.setAttribute('aria-label','切換 HTML／預覽');
       infoBtns.appendChild(renderToggle);
 
       const exportBtn = document.createElement('button');
       exportBtn.type = 'button';
       exportBtn.className = 'bm-reader-pane-hd-btn';
-      exportBtn.innerHTML = '<span data-icon="export" aria-hidden="true"></span> 匯出 HTML';
+      exportBtn.innerHTML = '<span data-icon="export" aria-hidden="true"></span> 匯出';
       exportBtn.addEventListener('click', async () => {
         exportBtn.disabled = true;
         try {
@@ -331,7 +373,7 @@ registerPlugin('bookmark-searchcontent', {
 
       var openBtn = document.createElement('button');
       openBtn.className = 'bmsc-pv-open-btn';
-      openBtn.textContent = '進入筆記 →';
+      openBtn.innerHTML = resolveIcon('edit')+' 查看筆記';
       openBtn.addEventListener('click', function() {
         closePanel();
         if (typeof window.bmOpenReader === 'function') {
@@ -342,6 +384,7 @@ registerPlugin('bookmark-searchcontent', {
       });
       infoBtns.appendChild(openBtn);
       info.appendChild(infoBtns);
+      const themes=infoMain.querySelector('.bmsc-pv-themes');if(themes)infoBtns.prepend(themes);
       bmscPreview.appendChild(info);
 
       // ── 面板區（左:原文  右:渲染預覽）──────────────────────────────
@@ -357,7 +400,7 @@ registerPlugin('bookmark-searchcontent', {
       var rawLabel = document.createElement('div');
       rawLabel.className = 'bmsc-pane-label';
       rawLabel.textContent = '原文';
-      rawPane.appendChild(rawLabel);
+      rawPane.style.display=renderVisible?'none':'flex';
 
       var rawBody = document.createElement('div');
       rawBody.className = 'bmsc-pane-body';
@@ -368,7 +411,7 @@ registerPlugin('bookmark-searchcontent', {
       // 面板間分割線（渲染面板顯示時才出現）
       var pvSplitter = document.createElement('div');
       pvSplitter.className = 'bmsc-pv-splitter';
-      pvSplitter.style.display = renderVisible ? 'block' : 'none';
+      pvSplitter.style.display = 'none';
       panesEl.appendChild(pvSplitter);
       curPvSplitter = pvSplitter;
 
@@ -382,7 +425,7 @@ registerPlugin('bookmark-searchcontent', {
       var renderLabel = document.createElement('div');
       renderLabel.className = 'bmsc-pane-label';
       renderLabel.textContent = '渲染預覽';
-      renderPane.appendChild(renderLabel);
+      renderPane.style.width='100%';
 
       var renderBody = document.createElement('div');
       renderBody.className = 'bmsc-pane-body bm-reader-inner';
@@ -396,8 +439,8 @@ registerPlugin('bookmark-searchcontent', {
       var rawTargetEl = null;
       lines.forEach(function(line, i) {
         var lineNum = i + 1;
-        var isMatch = tags.every(function(tag) {
-          return line.toLowerCase().indexOf(tag.toLowerCase()) !== -1;
+        var isMatch = scopes.includes('content') && tags[logic==='OR'?'some':'every'](function(tag) {
+          return norm(line).indexOf(norm(tag)) !== -1;
         });
         var isTarget = lineNum === targetLineNum;
         var span = document.createElement('span');
@@ -406,7 +449,7 @@ registerPlugin('bookmark-searchcontent', {
         if (isMatch) span.dataset.matched = '1';
         span.innerHTML = '<span class="bmsc-raw-ln">' + lineNum + '</span>' +
           '<span class="bmsc-raw-text">' + (isMatch
-            ? highlightText(line, tags, 'bmsc-raw-hl')
+            ? highlightText(line, scopes.includes('content')?tags:[], 'bmsc-raw-hl')
             : (AppUtils.escHtml(line) || '&#8203;')) + '</span>';
         rawBody.appendChild(span);
         if (isTarget) rawTargetEl = span;
@@ -424,15 +467,18 @@ registerPlugin('bookmark-searchcontent', {
         window.bmRenderContent(renderBody, fav.content || '');
       }
 
+      function setupPreviewScroll(){clearPreviewScrolls();if(typeof NiceScroll==='function')previewScrolls=[new NiceScroll(renderVisible?renderBody:rawBody)];}setupPreviewScroll();
       // ── 渲染預覽 toggle ─────────────────────────────────────────────
       renderToggle.addEventListener('click', function() {
         renderVisible = !renderVisible;
         renderToggle.classList.toggle('on', renderVisible);
-        renderPane.style.display = renderVisible ? 'flex' : 'none';
-        pvSplitter.style.display = renderVisible ? 'block' : 'none';
-        if (renderVisible && !renderBody.children.length && typeof window.bmRenderContent === 'function') {
+        renderPane.style.display = renderVisible ? 'flex' : 'none';rawPane.style.display=renderVisible?'none':'flex';
+        pvSplitter.style.display = 'none';
+        if (renderVisible && !renderBody.querySelector(':scope > :not(.nice-scrollbar)') && typeof window.bmRenderContent === 'function') {
+          clearPreviewScrolls();
           window.bmRenderContent(renderBody, curFav ? curFav.content || '' : '');
-        }
+          }
+        setupPreviewScroll();
       });
 
       // ── 渲染面板 splitter 拖曳 ──────────────────────────────────────

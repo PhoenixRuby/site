@@ -22,8 +22,12 @@
 #bmNoteField{display:flex;flex-direction:column;gap:16px}#bmEditModalBg textarea{min-height:300px;resize:vertical;line-height:1.6;font-family:'IBM Plex Mono',monospace}
 @media(max-width:650px){#bmEditModalBg .bm-edit-modal{width:96vw;height:94vh}.bm-wizard-cols{grid-template-columns:1fr;height:auto}#bmEditModalBg .bm-theme-checklist{max-height:180px}#bmEditModalBg .bm-paste-area{min-height:130px}}
 
-#bmEditModalBg .nice-scroll-container{position:relative;scrollbar-width:none}
-#bmEditModalBg .nice-scroll-container::-webkit-scrollbar{display:none}
+/* Unified unobtrusive scrollbars for both wizard steps and theme list. */
+#bmEditModalBg .bm-wizard-body,#bmEditModalBg .bm-theme-checklist{scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+#bmEditModalBg .bm-wizard-body::-webkit-scrollbar,#bmEditModalBg .bm-theme-checklist::-webkit-scrollbar{width:6px;height:6px}
+#bmEditModalBg .bm-wizard-body::-webkit-scrollbar-track,#bmEditModalBg .bm-theme-checklist::-webkit-scrollbar-track{background:transparent}
+#bmEditModalBg .bm-wizard-body::-webkit-scrollbar-thumb,#bmEditModalBg .bm-theme-checklist::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px}
+#bmEditModalBg .bm-wizard-body::-webkit-scrollbar-thumb:hover,#bmEditModalBg .bm-theme-checklist::-webkit-scrollbar-thumb:hover{background:var(--muted)}
 #bmEditModalBg .bm-wizard-panel{min-height:0}
 #bmEditModalBg .bm-theme-checklist{flex:0 1 auto;min-height:160px;max-height:min(360px,46vh)}
 #bmEditModalBg .bm-wizard-cols{height:auto;min-height:0;align-items:start}
@@ -37,17 +41,17 @@
 }
 #bmEditModalBg .bm-wizard-progress-fill {
   display:block; width:50%; height:100%; border-radius:999px;
-  background:#d99528; transition:width .22s ease;
+  background:var(--accent); transition:width .22s ease;
 }
 #bmEditModalBg.bm-step-two .bm-wizard-progress-fill { width:100%; }
-#bmEditModalBg .bm-wizard-cols { flex:none; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; align-items:stretch; }
+#bmEditModalBg .bm-wizard-cols { grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; align-items:stretch; }
 #bmEditModalBg .bm-wizard-cols .bm-wizard-panel { min-width:0; }
 #bmEditModalBg .bm-theme-checklist { flex:none; height:360px; min-height:0; max-height:none; box-sizing:border-box; }
 #bmEditModalBg .bm-paste-area { flex:none; height:360px; min-height:0; box-sizing:border-box; }
 #bmEditModalBg .bm-paste-area img { max-height:100%; }
 @media(max-width:650px) {
   #bmEditModalBg .bm-wizard-progress { margin:10px 16px 12px; }
-  #bmEditModalBg .bm-wizard-cols { grid-template-columns:1fr; grid-auto-rows:max-content; gap:22px; }
+  #bmEditModalBg .bm-wizard-cols { grid-template-columns:1fr; gap:22px; }
   #bmEditModalBg .bm-theme-checklist { height:190px; max-height:none; }
   #bmEditModalBg .bm-paste-area { height:190px; }
 }
@@ -76,3 +80,207 @@
 
 /* Neutral functional headings; interactive states use the shared accent. */
 #bmEditModalBg .bm-wizard-label, #bmEditModalBg .bm-wizard-status { color: var(--text-dim); }
+/* Fix 7.6.6: progressive bookmark form */
+#bmEditModalBg .bm-edit-modal{height:auto;max-height:90dvh}
+#bmEditModalBg .bm-theme-tools{display:flex;align-items:center;gap:8px}
+#bmEditModalBg .bm-theme-tools input{min-width:0;flex:1;padding:7px 9px}
+.bm-theme-cols{display:flex;gap:4px;flex:none}.bm-theme-cols button{width:30px;height:32px;display:grid;place-items:center;border:0;border-radius:5px;background:var(--surface2);color:var(--text-dim)}.bm-theme-cols button[aria-pressed=true]{background:var(--accent);color:white}
+#bmEditModalBg .bm-theme-checklist{display:grid;grid-template-columns:repeat(var(--theme-cols,2),minmax(0,1fr));align-content:start;height:clamp(180px,38vh,320px)}
+#bmEditModalBg .bm-theme-check-item{gap:5px;padding:8px 4px;overflow:hidden}#bmEditModalBg .bm-theme-check-item[hidden]{display:none!important}.bm-theme-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bm-editor-category-icon{flex:none}
+#bmEditModalBg .bm-paste-area{height:clamp(180px,38vh,320px)}
+.bm-wizard-summary{width:100%;display:flex;align-items:center;gap:10px;padding:9px 12px;margin-bottom:16px;border:1px solid var(--border);border-radius:7px;background:var(--surface2);color:var(--text);text-align:left;cursor:pointer;animation:bmWizardIn .16s ease-out}.bm-wizard-summary[hidden]{display:none}.bm-summary-names{display:flex;gap:6px;flex:1;min-width:0;overflow:hidden;white-space:nowrap}.bm-summary-chip{display:inline-flex;align-items:center;gap:4px;flex:none;padding:3px 6px;border-radius:4px;background:var(--surface)}.bm-summary-chip svg,.bm-summary-chip [data-svgicon]{width:16px;height:16px}.bm-wizard-summary img{width:26px;height:26px;object-fit:contain}.bm-wizard-summary>span:last-child{color:var(--accent);flex:none}
+@keyframes bmWizardIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+#bmEditModalBg .bm-type-field{flex-direction:row;align-items:center;gap:16px}#bmEditModalBg .bm-type-toggle{position:relative;isolation:isolate;width:150px;height:32px;padding:2px;box-sizing:border-box;background:var(--surface2);border-radius:7px}#bmEditModalBg .bm-type-toggle::before{content:'';position:absolute;z-index:-1;top:2px;bottom:2px;left:2px;width:calc(50% - 2px);background:var(--accent);border-radius:5px;transition:transform .16s ease}#bmEditModalBg.bm-note-type .bm-type-toggle::before{transform:translateX(100%)}#bmEditModalBg .bm-type-toggle button{padding:0;background:transparent!important}#bmEditModalBg .bm-type-toggle button.active{color:white}.bm-note-hint{color:var(--text-dim)}
+@media(max-width:650px){#bmEditModalBg .bm-theme-checklist{grid-template-columns:repeat(min(var(--theme-cols,2),2),minmax(0,1fr));height:190px}#bmEditModalBg .bm-paste-area{height:150px}}
+@media(prefers-reduced-motion:reduce){#bmWizardStep1,#bmWizardStep2,.bm-wizard-summary{animation:none!important}}
+@media(max-width:650px){#bmEditModalBg .bm-theme-checklist{grid-template-columns:repeat(var(--theme-cols,2),minmax(0,1fr))}}
+@media(max-width:420px){#bmEditModalBg .bm-theme-checklist{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}}
+/* Fix 8.2.19 */
+#bmEditModalBg .bm-image-field{display:grid;grid-template-columns:minmax(0,1fr) 34px 34px;gap:6px;align-items:center}
+#bmEditModalBg .bm-image-field label{grid-column:1/-1}#bmEditModalBg .bm-image-field input{min-width:0;width:100%;box-sizing:border-box}
+#bmEditModalBg .bm-image-field button{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);cursor:pointer}
+#bmEditModalBg .bm-image-field button [data-svgicon]{color:inherit;background-color:currentColor}
+.bm-capture-dialog{padding:0;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);max-width:94vw;max-height:94vh;margin:auto;outline:none}
+.bm-capture-panel{display:flex;flex-direction:column;align-items:stretch}.bm-capture-canvas{display:block;max-width:88vw;max-height:70vh;width:auto;height:auto;object-fit:contain;align-self:center;cursor:crosshair;touch-action:none;margin:10px}
+
+/* Fix 8.2.20: explicit image action row; shared tooltip only. */
+#bmEditModalBg .bm-image-field{display:flex;flex-direction:column;align-items:stretch;gap:7px}
+#bmEditModalBg .bm-image-actions{display:grid;grid-template-columns:minmax(0,1fr) 36px 36px;gap:6px;align-items:center}
+#bmEditModalBg .bm-image-actions button{width:36px;height:36px;flex:none}
+#bmEditModalBg .bm-image-actions button:hover:not(:disabled),#bmEditModalBg .bm-theme-cols button:hover{background:var(--accent);color:#fff}
+#bmEditModalBg .bm-image-actions button [data-svgicon]{display:inline-block;width:20px;height:20px}
+#bmEditModalBg .bm-image-panel .bm-paste-area{flex-direction:column;gap:8px;height:clamp(110px,26vh,240px);min-height:110px}
+#bmEditModalBg .bm-paste-area > [data-svgicon]{width:30px;height:30px;color:var(--muted)}
+html.site-tooltip-ready #bmEditModalBg button[data-tooltip]::before,html.site-tooltip-ready #bmEditModalBg button[data-tooltip]::after{content:none!important;display:none!important}
+
+/* Fix 8.2.21: shared capture guide and crop dialogs. */
+.bm-capture-guide .app-dialog-panel-medium{width:min(560px,calc(100vw - 32px))}
+.bm-guide-target{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:12px;background:var(--surface2);border-radius:9px}
+.bm-guide-target label{grid-column:1/-1;font-size:12px;color:var(--text-dim)}
+.bm-guide-target input{min-width:0;width:100%;box-sizing:border-box;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:9px;font:inherit}
+.bm-guide-open{font-family:inherit;white-space:nowrap;color:var(--accent)}
+.bm-guide-steps{margin:0;padding-left:26px;display:grid;gap:12px;font-size:13px;line-height:1.6}
+.bm-guide-steps li::marker{color:var(--accent);font-weight:700}.bm-guide-steps p{margin:4px 0 0;color:var(--text-dim)}
+.bm-guide-note,.bm-guide-status{font-size:12px;color:var(--text-dim);line-height:1.6}.bm-guide-status:empty{display:none}
+dialog.bm-capture-dialog.app-dialog{background:transparent;border:0;max-width:100vw;max-height:100dvh}
+.bm-capture-panel.app-dialog-panel-medium{width:min(1000px,calc(100vw - 32px))}
+.bm-capture-body{align-items:center;background:var(--surface2)}
+.bm-capture-canvas{max-width:100%;max-height:65dvh;margin:0;flex:none}
+.bm-capture-panel .app-dialog-footer>button:last-child{margin-left:0}.bm-capture-panel .app-dialog-footer>button:nth-child(2){margin-left:auto}
+/* Fix 8.2.22 */
+#bmEditModalBg .bm-wizard-cols{grid-template-columns:1fr;gap:16px}
+#bmEditModalBg .bm-basic22{display:grid;gap:10px}
+#bmEditModalBg .bm-type-toggle{width:100%;height:92px}
+#bmEditModalBg .bm-type-toggle button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;transition:color .2s}
+#bmEditModalBg .bm-type-toggle button svg{width:26px;height:26px}
+.bm-progress22{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 0 20px;color:var(--muted)}.bm-progress22 span{display:flex;align-items:center;gap:7px}.bm-progress22 b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--surface3)}.bm-progress22 i{width:48px;height:1px;background:var(--border)}.bm-progress22 span:first-child,.bm-step-two .bm-progress22 span:last-child{color:var(--accent)}.bm-progress22 span:first-child b,.bm-step-two .bm-progress22 span:last-child b{background:var(--accent);color:white}.bm-step-two .bm-progress22 i{background:var(--accent)}
+.bm-format22,.bm-auto22{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0}.bm-format-control22,.bm-format-control22 .bm-split-button{display:flex;align-items:center;gap:2px}.bm-format-control22 button,.bm-url-row button{border:1px solid var(--border);border-radius:6px;background:var(--surface2);color:var(--text);min-height:32px;padding:5px 8px;cursor:pointer}.bm-format-control22 button.active{background:var(--accent);color:white}.bm-format-control22 button svg,.bm-url-row button svg{width:18px;height:18px}.bm-format-control22 #bmFormatOptions{display:flex;overflow:hidden;max-width:0;opacity:0;transition:max-width .25s,opacity .2s;gap:3px;white-space:nowrap}.bm-format-control22 #bmFormatOptions.open{max-width:240px;opacity:1}.bm-auto22 input{position:absolute;opacity:0}.bm-auto22 span{width:42px;height:24px;border-radius:20px;background:var(--muted);position:relative;cursor:pointer;transition:background .2s}.bm-auto22 span:after{content:'';position:absolute;width:18px;height:18px;top:3px;left:3px;border-radius:50%;background:white;transition:transform .2s}.bm-auto22 input:checked+span{background:var(--accent)}.bm-auto22 input:checked+span:after{transform:translateX(18px)}.bm-auto22 input:focus-visible+span{outline:2px solid var(--accent)}
+
+/* Fix 8.2.23: compact switch, visual guides, progress hierarchy */
+#bmEditModalBg .bm-type-row23{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#bmEditModalBg .bm-type-toggle{width:190px;height:34px;max-width:65%}
+#bmEditModalBg .bm-type-toggle button{flex-direction:row;gap:6px}
+#bmEditModalBg .bm-type-toggle button svg{width:17px;height:17px}
+.bm-progress22 span,.bm-progress22 b,.bm-progress22 i{transition:color .25s,background .25s}
+.bm-step-two .bm-progress22 span:first-child{color:color-mix(in srgb,var(--accent) 65%,var(--text-dim))}
+.bm-step-two .bm-progress22 span:first-child b{background:color-mix(in srgb,var(--accent) 18%,var(--surface));color:var(--accent)}
+.bm-step-two .bm-progress22 i{background:color-mix(in srgb,var(--accent) 40%,var(--border))}
+.bm-type-demo23{overflow:hidden;background:var(--surface2);border-radius:9px}
+.bm-type-demo-track23{display:flex;transition:transform .25s ease;align-items:stretch}
+.bm-note-type .bm-type-demo-track23{transform:translateX(-100%)}
+.bm-type-demo-track23>div{flex:0 0 100%;min-width:0;box-sizing:border-box;padding:12px;display:flex;flex-direction:column;gap:5px}
+.bm-type-demo-track23 img{width:100%;height:120px;object-fit:contain}
+.bm-type-demo-track23 small{color:var(--text-dim);line-height:1.5}
+.bm-guide-visual23{gap:14px;margin-top:12px}.bm-guide-visual23 li{padding-bottom:10px;border-bottom:1px solid var(--border)}
+.bm-guide-visual23 img{display:block;width:100%;max-height:220px;object-fit:contain;margin:8px 0;background:var(--surface2);border-radius:8px;padding:6px;box-sizing:border-box}
+@media(prefers-reduced-motion:reduce){.bm-type-demo-track23,.bm-progress22 span,.bm-progress22 b,.bm-progress22 i{transition:none}}
+
+/* Fix 8.2.24: shared Sort split/panel geometry */
+#bmEditModalBg .bm-format-control22{gap:0;border:0;padding:0;margin:0;justify-content:flex-start;min-width:0}
+#bmEditModalBg .bm-format-control22 button{display:grid;place-items:center;width:34px;height:34px;min-height:34px;padding:0;border:0;background:transparent;color:var(--text-dim);border-radius:8px;flex:none;position:relative}
+#bmEditModalBg .bm-format-control22 .bm-split-button{gap:0;background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
+#bmEditModalBg .bm-format-control22 .bm-split-arrow{width:22px!important;background:color-mix(in srgb,var(--accent) 22%,var(--surface));color:var(--accent)}
+#bmEditModalBg .bm-format-control22 #bmFormatOptions{gap:4px;padding:0;border:0;height:42px;box-sizing:border-box;position:relative}
+#bmEditModalBg .bm-format-control22.open #bmFormatOptions{max-width:158px;opacity:1;padding:3px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--surface));margin-left:4px;overflow:visible}
+#bmEditModalBg .bm-format-control22 .bm-sort-indicator{width:34px;height:34px;left:3px;top:3px;border-radius:8px;background:var(--accent);pointer-events:none}
+#bmEditModalBg .bm-format-control22 button[aria-pressed=true]{color:white}
+#bmEditModalBg .bm-format-control22 button:hover{background:var(--accent);color:white}
+#bmEditModalBg .bm-format-control22 button [data-svgicon]{width:20px;height:20px;color:inherit}
+#bmEditModalBg .bm-format-control22 .bm-split-arrow [data-svgicon]{width:12px;height:12px}
+#bmNoteShot[hidden]{display:none!important}#bmNoteShot{margin-top:10px}#bmNoteShot img{max-width:100%;max-height:180px;object-fit:contain}
+/* Fix 8.2.25: compact aligned settings and independent preview. */
+
+#bmNoteField{gap:12px}#bmNoteField .bm-format22,#bmNoteField .bm-auto22{justify-content:flex-start;gap:12px;margin:0;min-height:42px}
+#bmNoteField .bm-format22>label,#bmNoteField .bm-auto-label25{width:112px;flex:0 0 112px;color:var(--text-dim);font-size:13px;background:none;height:auto;border-radius:0;cursor:default}
+#bmNoteField .bm-auto-label25:after{content:none}#bmNoteField .bm-auto22 input{left:auto}
+.bm-note-shot-wrap25{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .25s,opacity .2s}.bm-note-shot-wrap25.open{grid-template-rows:1fr;opacity:1}.bm-note-shot-wrap25>div{min-height:0;overflow:hidden}.bm-note-shot-wrap25.open>div{border-top:1px solid var(--border);padding-top:12px}
+#bmEditModalBg #bmNoteShot{height:auto;min-height:85px;max-height:230px;border:0;cursor:default;margin:8px 0;padding:12px;flex-direction:column}#bmEditModalBg #bmNoteShot img{width:min(100%,360px);max-height:203px;object-fit:contain}
+#bmEditModalBg .app-dialog-footer button[hidden]{display:none!important}#bmEditModalBg #bmWizardCancel{margin-left:auto}#bmEditModalBg #bmWizardNext{margin-left:0}
+.bm-guide-example25{display:inline-flex;pointer-events:none;vertical-align:middle;padding:5px 10px;border-radius:6px;background:var(--accent);color:white}
+@media(max-width:480px){#bmNoteField .bm-format22>label,#bmNoteField .bm-auto-label25{width:92px;flex-basis:92px}#bmEditModalBg .bm-format-control22.open #bmFormatOptions{max-width:158px}#bmNoteField .bm-format22{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){.bm-note-shot-wrap25{transition:none}}
+#bmEditModalBg #bmWizardSave{color:var(--accent);border-color:var(--accent)}#bmEditModalBg #bmWizardSave:hover:not(:disabled){background:var(--accent);color:#fff}#bmEditModalBg:not(.bm-step-two) #bmWizardNext{margin-left:auto}
+
+/* Fix 8.2.36: compact type selection and contextual header. */
+#bmEditModalBg .bm-basic22{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px 18px}
+#bmEditModalBg .bm-basic22>.bm-field{grid-column:1/-1}
+#bmEditModalBg .bm-type-row23{justify-content:flex-start;gap:12px;white-space:nowrap}
+#bmEditModalBg .bm-type-toggle{width:190px;max-width:none;flex:none}
+#bmEditModalBg .bm-type-demo23{min-width:0;background:transparent;border-radius:0;border-left:1px solid var(--border);padding-left:16px}
+#bmEditModalBg .bm-type-demo-track23>div{display:grid;grid-template-columns: minmax(90px,140px) minmax(0,1fr);grid-template-rows:auto auto;align-content:center;align-items:center;gap:3px 12px;padding:4px 0}
+#bmEditModalBg .bm-type-demo-track23 img{grid-row:1/3;width:100%;height:66px;object-fit:contain}
+#bmEditModalBg .bm-type-demo-track23 strong{align-self:end;font-size:13px;line-height:1.4}
+#bmEditModalBg .bm-type-demo-track23 small{align-self:start;font-size:12px;line-height:1.45}
+#bmEditModalBg .bm-header-type36{color:var(--accent)}
+@media(max-width:760px){
+ #bmEditModalBg .bm-basic22{grid-template-columns:minmax(0,1fr);gap:10px}
+ #bmEditModalBg .bm-type-demo23{border-left:0;padding-left:0}
+ #bmEditModalBg .bm-type-demo-track23>div{grid-template-columns:minmax(80px,120px) minmax(0,1fr)}
+}
+@media(max-width:340px){#bmEditModalBg .bm-type-row23{flex-wrap:wrap;white-space:normal}#bmEditModalBg .bm-type-toggle{max-width:100%}}
+
+/* Fix 8.2.37: only bookmark wizard body and its theme picker. */
+#bmEditModalBg #bmWizardBody{height: min(440px, 60dvh);flex:0 1 auto;min-height:0;overflow:auto;scrollbar-gutter:stable}
+#bmEditModalBg #bmWizardStep1{flex:none}
+#bmEditModalBg .bm-theme-summary37{display:flex;align-items:center;gap:8px;min-height:36px;border:1px solid var(--border);border-radius:8px;padding:4px 6px}
+#bmEditModalBg #bmThemeSelected{display:flex;flex:1;min-width:0;align-items:center;gap:5px;overflow:auto;white-space:nowrap;color:var(--text-dim)}
+#bmEditModalBg #bmThemeSelected .bm-summary-chip{flex:none}
+#bmEditModalBg #bmThemeSettings{flex:none;width:34px;height:32px;border:0;border-radius:6px;background:color-mix(in srgb,var(--accent) 18%,var(--surface));color:var(--accent);cursor:pointer;font-size:19px}
+#bmEditModalBg .bm-theme-picker37{width:min(520px,calc(100vw - 32px));max-height:min(440px,calc(100dvh - 16px));overflow:auto;display:flex;flex-direction:column;gap:8px}
+#bmEditModalBg .bm-theme-picker37[hidden]{display:none!important}
+#bmEditModalBg .bm-theme-picker37 header{margin:0}
+#bmEditModalBg .bm-theme-picker37 .bm-theme-tools input{width:0}
+#bmEditModalBg .bm-theme-picker37 .bm-theme-checklist{display:grid;grid-template-columns:repeat(var(--theme-cols,3),minmax(0,1fr));grid-auto-rows:32px;align-content:start;gap:0 6px;height:auto;min-height:0;max-height:min(256px,32dvh);flex:0 1 auto;padding:4px;overflow:auto}
+#bmEditModalBg .bm-theme-picker37 .bm-theme-check-item{height:32px;min-height:32px;max-height:32px;box-sizing:border-box;padding:4px 2px;gap:4px;align-items:center}
+#bmEditModalBg .bm-theme-picker37 .bm-editor-category-icon{width:24px;height:24px;min-width:24px;padding:0;box-sizing:border-box}
+#bmEditModalBg .bm-theme-picker37 .bm-editor-category-icon :is(img,svg,[data-svgicon]){width:22px;height:22px;object-fit:contain}
+#bmEditModalBg .bm-theme-picker37 .bm-wizard-add-theme input{width:0}
+
+/* Fix 8.2.38: bookmark body only; stable height, consistent field labels. */
+#bmEditModalBg #bmWizardBody{display:flex;flex-direction:column;box-sizing:border-box}
+#bmEditModalBg #bmWizardBody .bm-progress22{flex:none}
+#bmEditModalBg #bmWizardStep1:not([hidden]){display:flex;flex-direction:column;flex:1 0 auto;gap:16px;align-items:stretch;justify-content:flex-start}
+#bmEditModalBg #bmWizardStep1 .bm-basic22{display:flex;flex-direction:column;align-items:stretch;gap:16px}
+#bmEditModalBg #bmWizardStep1 .bm-wizard-panel{gap:7px}
+#bmEditModalBg #bmWizardStep1 .bm-type-demo23{margin-top:auto;border:0;padding:12px 0 4px;flex:none}
+#bmEditModalBg #bmWizardStep1 .bm-type-demo-track23>div{grid-template-columns:minmax(80px,140px) minmax(0,max-content);justify-content:center;padding:4px 8px}
+#bmEditModalBg #bmWizardBody :is(.bm-type-row23>label,.bm-field>label,.bm-wizard-label,.bm-format22>label,.bm-auto-label25){font-size:14px;font-weight:600;line-height:1.5;color:var(--text)}
+#bmEditModalBg #bmWizardBody :is(.bm-field>label,.bm-wizard-label)>small{font-size:12px;font-weight:400;color:var(--muted);margin-left:4px}
+#bmEditModalBg #bmWizardStep2:not([hidden]){flex:1 0 0;min-height:0}
+#bmEditModalBg #bmUrlField:not([hidden]){flex:1 0 0;min-height:0}
+#bmEditModalBg #bmUrlField #bmPasteArea{flex:1 0 100px;height:auto;min-height:100px;overflow:hidden;box-sizing:border-box}
+#bmEditModalBg #bmUrlField #bmPasteArea img{max-height:100%;min-height:0;object-fit:contain}
+
+/* Fix 8.2.39: scoped theme summary and two-page picker. */
+#bmEditModalBg .bm-theme-summary37{cursor:pointer}
+#bmEditModalBg .bm-theme-summary37:hover{border-color:var(--accent)}
+#bmEditModalBg #bmThemeSelected{flex-wrap:wrap;max-height:100px;overflow:auto;font-size:13px}
+#bmEditModalBg #bmThemeSelected .bm-summary-chip{background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:3px 6px;max-width:100%;color:var(--text)}
+#bmEditModalBg .bm-theme-remove39{border:0;background:transparent;color:var(--text-dim);cursor:pointer;padding:0 4px;font-size:16px;line-height:20px;border-radius:3px}
+#bmEditModalBg .bm-theme-remove39:hover{background:var(--border);color:var(--text)}
+#bmEditModalBg .bm-theme-picker37{overflow:hidden}
+#bmEditModalBg .bm-theme-stage39{position:relative;height:min(320px,calc(100dvh - 56px));overflow:hidden;flex:none}
+#bmEditModalBg .bm-theme-page39{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;transition:transform .2s ease;overflow:hidden}
+#bmEditModalBg #bmThemeCreatePage{transform:translateY(100%);overflow:auto}
+#bmEditModalBg .creating39 #bmThemeSelectPage{transform:translateY(-100%)}
+#bmEditModalBg .creating39 #bmThemeCreatePage{transform:translateY(0)}
+#bmEditModalBg .bm-theme-picker37 .bm-theme-checklist{flex:1 1 0;max-height:none;min-height:0}
+#bmEditModalBg #bmThemeCreateOpen{align-self:flex-start;border:0;background:transparent;color:var(--accent);cursor:pointer;padding:6px 8px;font-size:13px}
+#bmEditModalBg #bmThemeCreateOpen:hover{background:var(--surface2)}
+#bmEditModalBg #bmThemeCreatePage label{font-size:14px;font-weight:600}
+#bmEditModalBg .bm-theme-create-actions39{display:flex;justify-content:flex-end;gap:8px;margin-top:auto}
+#bmEditModalBg .bm-theme-create-actions39 button{border:1px solid var(--border);border-radius:6px;padding:7px 14px;background:var(--surface);color:var(--text);cursor:pointer}
+#bmEditModalBg #bmNewThemeBtn{color:var(--accent);border-color:var(--accent)}
+@media(prefers-reduced-motion:reduce){#bmEditModalBg .bm-theme-page39{transition:none}}
+
+/* Fix 8.2.40: wizard content only, horizontal slide. */
+#bmEditModalBg #bmWizardBody{overflow-x:hidden}
+
+/* Fix 8.2.41: inline format selector */
+#bmEditModalBg #bmNoteField .bm-format22{align-items:flex-start;flex-wrap:nowrap}
+#bmEditModalBg .bm-format-grid41{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;width:min(100%,340px);min-width:0}
+#bmEditModalBg .bm-format-grid41 button{height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid var(--border);border-radius:5px;background:var(--surface2);color:var(--text);font-size:11px;cursor:pointer;min-width:0;padding:2px}
+#bmEditModalBg .bm-format-grid41 button.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 25%,var(--surface))}
+#bmEditModalBg .bm-format-grid41 button:hover{background:var(--accent);color:white}
+#bmEditModalBg .bm-format-grid41 [data-svgicon],#bmEditModalBg .bm-format-grid41 svg{width:22px;height:22px}
+@media(max-width:480px){#bmEditModalBg #bmNoteField .bm-format22{flex-direction:column}#bmEditModalBg #bmNoteField .bm-format22>label{flex-basis:auto;width:auto}}
+
+/* Fix 8.2.42: note wizard only */
+#bmEditModalBg #bmNoteField{flex:1;min-height:0;gap:8px}
+#bmEditModalBg #bmNoteField .bm-format22{flex-direction:column;align-items:stretch;gap:6px;min-height:0}
+#bmEditModalBg #bmNoteField .bm-format22>label{width:auto;flex:0 0 auto}
+#bmEditModalBg #bmNoteField .bm-format-grid41{width:100%;gap:4px}
+#bmEditModalBg #bmNoteField .bm-format-grid41 button{height:48px;gap:2px}
+#bmEditModalBg .bm-snapshot-row42{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px}
+#bmEditModalBg #bmNoteField .bm-auto22{min-height:34px;margin:0}
+#bmEditModalBg #bmNoteField .bm-auto-label25{width:auto;flex:0 0 auto}
+#bmEditModalBg #bmNotePreview42{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:5px;background:var(--surface2);color:var(--text);padding:5px 9px;cursor:pointer;font-size:12px}
+#bmEditModalBg #bmNotePreview42[hidden]{display:none!important}
+#bmEditModalBg #bmNotePreview42:hover{color:var(--accent);border-color:var(--accent)}
+#bmEditModalBg #bmNotePreview42 svg,#bmEditModalBg #bmNotePreview42 [data-svgicon]{width:18px;height:18px}
+#bmEditModalBg .bm-snapshot-hint42,#bmEditModalBg .bm-note-guide42 small{font-size:12px;font-weight:400;color:var(--text-dim);line-height:1.45}
+#bmEditModalBg .bm-note-guide42{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:auto;padding:4px 0;min-height:66px;flex:none}
+#bmEditModalBg .bm-note-guide42 img{width:140px;height:66px;object-fit:contain;flex-shrink:0}
+#bmEditModalBg .bm-note-guide42 strong{display:block;font-size:13px;line-height:1.4}
+#bmEditModalBg .bm-note-guide42 small{display:block}
+@media(max-width:480px){#bmEditModalBg .bm-note-guide42 img{width:100px}#bmEditModalBg #bmNoteField .bm-format-grid41 button{height:44px}}

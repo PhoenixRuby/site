@@ -238,7 +238,7 @@ registerPlugin('bookmark-export', {
       var usedThemeIds = new Set();
       selectedFavs.forEach(function(f) { (f.themeIds || []).forEach(function(tid) { usedThemeIds.add(tid); }); });
       var exportThemes = bmData.themes.filter(function(t) { return t.id !== 'all' && usedThemeIds.has(t.id); });
-      var exportObj = { themes: JSON.parse(JSON.stringify(exportThemes)), favorites: JSON.parse(JSON.stringify(selectedFavs)) };
+      var exportObj = window.plugins['bookmark-data'].snapshot(bmData,selectedFavs,selectedFavs.length===bmData.favorites.length?bmData.themes:exportThemes);
       var str = JSON.stringify(exportObj, null, 2);
       var fileName = '書籤_' + new Date().toISOString().slice(0, 10);
       if (exportObj.favorites.length === 1) fileName += '_' + exportObj.favorites[0].title.replace(/[\/\\:*?"<>|]/g, '');

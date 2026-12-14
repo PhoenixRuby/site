@@ -23,17 +23,7 @@ registerPlugin('bookmark-sort', {
         });
       },
       apply(ids) {
-        var data = window.bmGetData();
-        var themeId = window.bmGetCurrentThemeId();
-        var favoritesById = new Map(data.favorites.map(function(fav) { return [fav.id, fav]; }));
-        var reordered = ids.map(function(id) { return favoritesById.get(id); }).filter(Boolean);
-        if (themeId === 'all') {
-          data.favorites = reordered;
-        } else {
-          var other = data.favorites.filter(function(fav) { return !fav.themeIds || fav.themeIds.indexOf(themeId) === -1; });
-          data.favorites = other.concat(reordered);
-        }
-        window.bmSaveData();
+        window.bmSetSort({mode:'manual',ids});
         window.renderBookmarks();
       }
     });

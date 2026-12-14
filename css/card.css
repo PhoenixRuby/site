@@ -621,68 +621,12 @@ body[data-view-mode="card"] #app-content > .list-container { align-self:start; }
   font-size: 12px;
 }
 
-.has-tooltip.card-share-ribbon {
-  position: absolute;
-  inset-block-start: -4px;
-  inset-inline-start: 16px;
-  width: 18px;
-  height: 29px;
-}
-
-.card-share-ribbon:hover { z-index: 2; }
-
-.has-tooltip.card-share-ribbon.to-bottom::after {
-  background-color: var(--ribbon-light) !important;
-  color: #111827 !important;
-}
-
-.has-tooltip.card-share-ribbon.to-bottom::before {
-  border-bottom-color: var(--ribbon-light) !important;
-}
-
-.card-share-ribbon-fabric {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  isolation: isolate;
-  filter: drop-shadow(1px 2px 2px rgb(0 0 0 / 40%));
-}
-
-.card-share-ribbon-fabric::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto auto -3px;
-  width: 6px;
-  height: 7px;
-  border-radius: 6px 0 0;
-  background: var(--ribbon-fold);
-  z-index: -2;
-}
-
-.card-share-ribbon-fabric::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 4px 4px 2px 2px;
-  background: linear-gradient(var(--ribbon-top), var(--ribbon-light) 23%, var(--ribbon-body) 52%, var(--ribbon-light));
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 68%, 0 100%);
-  z-index: -1;
-}
-
-.card-share-ribbon--sent {
-  --ribbon-fold: #085478;
-  --ribbon-top: #16799f;
-  --ribbon-light: #35cfff;
-  --ribbon-body: #138dc3;
-}
-
-.card-share-ribbon--received {
-  --ribbon-fold: #8f390b;
-  --ribbon-top: #bc490d;
-  --ribbon-light: #ffa339;
-  --ribbon-body: #e36b16;
-  inset-inline-start: 12px;
-}
+ .has-tooltip.card-share-ribbon{position:absolute;top:0;left:0;width:39px;height:39px;z-index:2;display:block;isolation:isolate}
+.card-share-ribbon::marker{content:''}
+.card-share-corner{position:absolute;inset:0;clip-path:polygon(0 0,100% 0,0 100%);border-top-left-radius:var(--card-radius,8px);background:linear-gradient(135deg,var(--share-light),var(--share-color) 42%,var(--share-dark));pointer-events:none}
+.card-share-corner [data-svgicon]{position:absolute;top:4px;left:4px;width:15px;height:15px;color:white}
+.card-share-ribbon--sent{--share-color:#3299d5;--share-light:#72c7ed;--share-dark:#176b9c}
+.card-share-ribbon--received{--share-color:#e99a35;--share-light:#ffcc85;--share-dark:#b9631e}
 .card-guest-grid {
 	/*
   display: grid;
@@ -1263,3 +1207,7 @@ dialog.app-dialog .card-share-content.nice-scroll-container::-webkit-scrollbar {
     outline-color: transparent;
   }
 }
+
+/* Fix 8.2.32: restrained edge highlights, no external shadow. */
+.card-share-corner::before{content:"";position:absolute;inset:0;border-top:1px solid #ffffff55;border-left:1px solid #ffffff55;border-top-left-radius:inherit;pointer-events:none}
+.card-share-corner::after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,transparent 48%,var(--share-dark) 49.5%,transparent 51%);pointer-events:none}

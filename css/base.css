@@ -97,12 +97,12 @@ html[data-theme="light"]{--bg:#ffffff;--cardbg:#e8ecf0;--surface:#f5f6f8;--surfa
 #toolbar.show-labels button{justify-content:flex-start;width:100%;padding:0 10px}
 #toolbar.show-labels.tb-top button,#toolbar.show-labels.tb-bottom button{width:auto}
 /* Tooltip (hidden when labels shown) */
-button[data-tooltip]::after{content:attr(data-tooltip);position:absolute;padding:6px 12px;background-color:var(--tb-hint-bg);backdrop-filter:blur(1px);color:var(--hint-text);font-size:12px;white-space:nowrap;border-radius:6px;opacity:0;visibility:hidden;transition:opacity .2s;pointer-events:none;z-index:1000}
-button[data-tooltip]::before{content:'';position:absolute;opacity:0;visibility:hidden;transition:opacity .2s;z-index:999}
-button[data-tooltip]:hover::after,
-button[data-tooltip]:hover::before{opacity:1;visibility:visible}
-.show-labels button[data-tooltip]::after,
-.show-labels button[data-tooltip]::before{display:none}
+button[data-tooltip]:not(:where(body.bm-active #app-content.bookmark-mode *))::after{content:attr(data-tooltip);position:absolute;padding:6px 12px;background-color:var(--tb-hint-bg);backdrop-filter:blur(1px);color:var(--hint-text);font-size:12px;white-space:nowrap;border-radius:6px;opacity:0;visibility:hidden;transition:opacity .2s;pointer-events:none;z-index:1000}
+button[data-tooltip]:not(:where(body.bm-active #app-content.bookmark-mode *))::before{content:'';position:absolute;opacity:0;visibility:hidden;transition:opacity .2s;z-index:999}
+button[data-tooltip]:not(:where(body.bm-active #app-content.bookmark-mode *)):hover::after,
+button[data-tooltip]:not(:where(body.bm-active #app-content.bookmark-mode *)):hover::before{opacity:1;visibility:visible}
+.show-labels button[data-tooltip]:not(:where(body.bm-active #app-content.bookmark-mode *))::after,
+.show-labels button[data-tooltip]:not(:where(body.bm-active #app-content.bookmark-mode *))::before{display:none}
 
 /* 子選單按鈕作為 Tooltip 定位基準 */
 .tb-submenu-item {position: relative;}
@@ -243,11 +243,11 @@ html[data-theme="light"] .tb-menu-item.active .tb-menu-label {
 .app-modal-header-info{display: flex;flex-direction: column;justify-content: center;flex: 1 1 auto;gap: 2px;min-width: 0}
 .app-modal-header-title, .app-modal-header h2.app-modal-header-title{display: block;margin: 0;padding: 0;color: var(--text-dim);font-family: 'IBM Plex Mono', monospace;font-size: 18px;font-weight: 700;line-height: 1.35;letter-spacing: .02em;text-transform: none}
 .app-modal-header-subtitle{margin: 0;color: var(--muted);font-size: 12px;line-height: 1.45;overflow-wrap: anywhere}
-.app-modal-header-close, .app-modal-header button.app-modal-header-close{box-sizing: border-box;display: inline-flex;align-items: center;justify-content: center;flex: 0 0 36px;width: 36px;height: 36px;margin-left: auto;padding: 0;border: 1px solid var(--border);border-radius: 10px;background: transparent;color: var(--text-dim);font: inherit;font-size: 20px;line-height: 1;cursor: pointer;transition: background .15s, color .15s, border-color .15s}
-.app-modal-header button.app-modal-header-close:hover{background: var(--surface2);border-color: var(--accent);color: #fff;font-weight: 700}
+.app-modal-header-close, .app-modal-header button.app-modal-header-close{box-sizing: border-box;display: inline-flex;align-items: center;justify-content: center;flex: 0 0 36px;width: 36px;height: 36px;margin-left: auto;padding: 0;border: 1px solid var(--border);border-radius: 8px;background: transparent;color: var(--text-dim);font: inherit;font-size: 20px;line-height: 1;cursor: pointer;transition: background .15s, color .15s, border-color .15s}
+.app-modal-header button.app-modal-header-close:hover{background: var(--accent);border-color: var(--accent);color: #fff;font-weight: 700}
 .app-modal-header button.app-modal-header-close:hover svg{stroke: currentColor;stroke-width: 2.5}
-html[data-theme="light"] .app-modal-header button.app-modal-header-close:hover{background: #344054}
-@media (prefers-color-scheme: light){html[data-theme="system"] .app-modal-header button.app-modal-header-close:hover{background: #344054}}
+html[data-theme="light"] .app-modal-header button.app-modal-header-close:hover{background: var(--accent)}
+@media (prefers-color-scheme: light){html[data-theme="system"] .app-modal-header button.app-modal-header-close:hover{background: var(--accent)}}
 .app-modal-header-close:focus-visible{outline: 2px solid var(--accent);outline-offset: 2px}
 .app-modal-header-close svg{width: 18px;height: 18px;stroke: currentColor}
 @media (max-width: 520px){.app-modal-header{gap: 10px;padding: 10px 14px} .app-modal-header-icon{flex-basis: 36px;width: 36px;height: 36px} .app-modal-header-title, .app-modal-header h2.app-modal-header-title{font-size: 16px} .app-modal-header-close, .app-modal-header button.app-modal-header-close{flex-basis: 34px;width: 34px;height: 34px}}
@@ -346,7 +346,8 @@ body.tb-right.tb-labels {
 }
 
 body.tb-right > .nice-scrollbar {
-    right: calc(var(--toolbar-measured-width, var(--toolbar-right-space)) + 2px);
+    /*right: calc(var(--toolbar-measured-width, var(--toolbar-right-space)) + 2px);*/
+    right: calc(var(--toolbar-right-space) + 2px);
 }
 
 .site-update-notice{position:fixed;left:50%;transform:translateX(-50%);inset-block-end:calc(env(safe-area-inset-bottom,0px) + 64px);z-index:11000;display:flex;align-items:center;gap:12px;max-inline-size:calc(100% - 32px);padding:7px 8px 7px 14px;border-radius:999px;background:#18392c;color:#fff;box-shadow:0 3px 14px #0004;font-size:14px;font-weight:600}
@@ -354,3 +355,64 @@ body.tb-right > .nice-scrollbar {
 .site-update-notice button:hover{background:#ffe484}
 .site-update-notice button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .site-update-notice button:disabled{opacity:.7;cursor:wait}
+
+/* Shared corner ribbons: shape, color and size can be overridden. */
+.site-ribbon{position:absolute;top:0;left:var(--ribbon-left,8px);width:var(--ribbon-width,22px);height:var(--ribbon-height,30px);display:grid;place-items:start center;padding-top:3px;box-sizing:border-box;background:var(--ribbon-color,#d6a522);color:var(--ribbon-ink,#fff);font-size:var(--ribbon-font,13px);line-height:1.2;z-index:5;pointer-events:none}
+.site-ribbon-fork{clip-path:polygon(0 0,100% 0,100% 100%,50% 77%,0 100%)}
+.site-ribbon-point{clip-path:polygon(0 0,100% 0,100% 72%,50% 100%,0 72%)}
+.site-ribbon-flat{clip-path:none}
+.site-ribbon-diagonal{clip-path:polygon(0 0,100% 0,0 100%)}
+
+/* Toolbar tooltips are rendered by SiteTooltip, not legacy pseudo-elements. */
+html.site-tooltip-ready #toolbar button[data-tooltip]::before,
+html.site-tooltip-ready #toolbar button[data-tooltip]::after,
+html.site-tooltip-ready .tb-submenu button[data-tooltip]::before,
+html.site-tooltip-ready .tb-submenu button[data-tooltip]::after { content: none !important; display: none !important; }
+
+/* Fix 8.2.31: original Card fabric, shared favorite ribbon */
+.site-ribbon-fabric {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  isolation: isolate;
+  filter: drop-shadow(1px 2px 2px rgb(0 0 0 / 40%));
+}
+
+.site-ribbon-fabric::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 1px 1px 2px 2px;
+  background: linear-gradient(var(--ribbon-top), var(--ribbon-light) 23%, var(--ribbon-body) 52%, var(--ribbon-light));
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 68%, 0 100%);
+  z-index: -1;
+}
+
+
+.site-ribbon-fabric{--ribbon-top:color-mix(in srgb,var(--ribbon-color,#d6a522) 78%,black);--ribbon-light:color-mix(in srgb,var(--ribbon-color,#d6a522) 75%,white);--ribbon-body:var(--ribbon-color,#d6a522)}
+.site-ribbon-fabric[data-ribbon-color=blue]{--ribbon-top:#16799f;--ribbon-light:#35cfff;--ribbon-body:#138dc3}
+.site-ribbon-fabric[data-ribbon-color=orange]{--ribbon-top:#bc490d;--ribbon-light:#ffa339;--ribbon-body:#e36b16}
+
+/* Fix 8.2.32: legacy CSS tooltip is fallback only. */
+html.site-tooltip-ready .has-tooltip[data-tooltip]::before,
+html.site-tooltip-ready .has-tooltip[data-tooltip]::after{content:none!important;display:none!important}
+
+/* Fix 8.2.43: shared four-state toggle palette. Exclude decorative ribbons,
+   tab navigation and sliding type switches (their indicators own the fill). */
+:root {
+  --toggle-bg: var(--surface2);
+  --toggle-fg: var(--text-dim);
+  --toggle-hover-bg: color-mix(in srgb, var(--accent) 30%, var(--surface2));
+  --toggle-hover-fg: var(--accent);
+  --toggle-active-bg: var(--accent);
+  --toggle-active-hover-bg: color-mix(in srgb, var(--accent) 72%, #000);
+  --toggle-active-fg: #fff;
+}
+:is(button[aria-pressed]:not(.site-ribbon):not(.bm-ribbon-choice):not(.bm-pin):not(.viewer-change-stat):not(.viewer-change-actions *):not(.viewer-tabs *):not(.bm-type-toggle *), button.site-toggle):not(:disabled):not([aria-disabled=true])[aria-pressed=false]:not(:hover) { background-color: var(--toggle-bg) !important; color: var(--toggle-fg) !important; }
+:is(button[aria-pressed]:not(.site-ribbon):not(.bm-ribbon-choice):not(.bm-pin):not(.viewer-change-stat):not(.viewer-change-actions *):not(.viewer-tabs *):not(.bm-type-toggle *), button.site-toggle):not(:disabled):not([aria-disabled=true])[aria-pressed=false]:not(:hover) [data-svgicon]:not([data-svgcolor]) { color: var(--toggle-fg) !important; }
+:is(button[aria-pressed]:not(.site-ribbon):not(.bm-ribbon-choice):not(.bm-pin):not(.viewer-change-stat):not(.viewer-change-actions *):not(.viewer-tabs *):not(.bm-type-toggle *), button.site-toggle):not(:disabled):not([aria-disabled=true])[aria-pressed=false]:hover { background-color: var(--toggle-hover-bg) !important; color: var(--toggle-hover-fg) !important; }
+:is(button[aria-pressed]:not(.site-ribbon):not(.bm-ribbon-choice):not(.bm-pin):not(.viewer-change-stat):not(.viewer-change-actions *):not(.viewer-tabs *):not(.bm-type-toggle *), button.site-toggle):not(:disabled):not([aria-disabled=true])[aria-pressed=false]:hover [data-svgicon]:not([data-svgcolor]) { color: var(--toggle-hover-fg) !important; }
+:is(button[aria-pressed]:not(.site-ribbon):not(.bm-ribbon-choice):not(.bm-pin):not(.viewer-change-stat):not(.viewer-change-actions *):not(.viewer-tabs *):not(.bm-type-toggle *), button.site-toggle):not(:disabled):not([aria-disabled=true])[aria-pressed=true]:not(:hover) { background-color: var(--toggle-active-bg) !important; color: var(--toggle-active-fg) !important; }
+:is(button[aria-pressed]:not(.site-ribbon):not(.bm-ribbon-choice):not(.bm-pin):not(.viewer-change-stat):not(.viewer-change-actions *):not(.viewer-tabs *):not(.bm-type-toggle *), button.site-toggle):not(:disabled):not([aria-disabled=true])[aria-pressed=true]:not(:hover) [data-svgicon]:not([data-svgcolor]) { color: var(--toggle-active-fg) !important; }
+:is(button[aria-pressed]:not(.site-ribbon):not(.bm-ribbon-choice):not(.bm-pin):not(.viewer-change-stat):not(.viewer-change-actions *):not(.viewer-tabs *):not(.bm-type-toggle *), button.site-toggle):not(:disabled):not([aria-disabled=true])[aria-pressed=true]:hover { background-color: var(--toggle-active-hover-bg) !important; color: var(--toggle-active-fg) !important; }
+:is(button[aria-pressed]:not(.site-ribbon):not(.bm-ribbon-choice):not(.bm-pin):not(.viewer-change-stat):not(.viewer-change-actions *):not(.viewer-tabs *):not(.bm-type-toggle *), button.site-toggle):not(:disabled):not([aria-disabled=true])[aria-pressed=true]:hover [data-svgicon]:not([data-svgcolor]) { color: var(--toggle-active-fg) !important; }

@@ -46,3 +46,13 @@
 .bm-search-save-input:focus{border-color:var(--accent)}
 .bm-search-theme-select{padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text-dim);font-size:12px;outline:none;max-width:200px}
 .bm-search-theme-select:focus{border-color:var(--accent)}\
+/* Search workspace: fixed bounds supplied by bmSearchWorkspace. */
+.bm-search-bg{z-index:190;align-items:stretch;justify-content:stretch;padding:0;background:var(--bg);backdrop-filter:none;visibility:hidden;transition:opacity .2s,visibility .2s}
+.bm-search-bg.open{visibility:visible}
+.bm-search-box{width:100%;max-height:none;min-height:0;border:0;border-radius:0;box-shadow:none;transform:none;transition:none;background:var(--bg)}
+.bm-search-header{align-items:center;gap:8px;padding:8px 14px;background:var(--surface);flex-shrink:0}
+.bm-tag-input-wrap{min-height:38px;padding:6px 10px;background:var(--surface2);border-radius:8px;min-width:0}
+.bm-search-results{max-height:none;min-height:0;flex:1}
+.bm-search-fields,.bm-search-footer{background:var(--surface);flex-shrink:0}
+.bm-search-close{flex:none}
+.bm-stag[class*="bmsc-stag-c"]{border-width:1px;border-style:solid}

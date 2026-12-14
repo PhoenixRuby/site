@@ -1,6 +1,6 @@
 /* Shared settings layout and controls come from setting.css. */
-.bookmark-setting-box.tb-settings .setting-content{grid-template-rows:auto;align-items:start}
-.bookmark-setting-box .setting-content > .setting-section:first-child{grid-row:1}
+.bookmark-setting-box.tb-settings .setting-content{grid-template-rows:auto auto;align-items:start}
+.bookmark-setting-box .setting-content > .setting-section:first-child{grid-row:1 / span 2}
 .bookmark-setting-overflow.setting-segments{grid-template-columns:repeat(3,minmax(0,1fr))}
 .bookmark-setting-overflow button:disabled{opacity:.4;cursor:not-allowed;border-color:var(--border)}
 .bookmark-setting-hint{display:block;margin-top:8px;font-size:11px;color:var(--muted)}
@@ -23,3 +23,10 @@
   .bookmark-setting-box .bookmark-setting-workspace { grid-template-columns: minmax(94px, 26%) minmax(0, 1fr); }
   .bookmark-setting-cleanup { padding: 12px; }
 }
+
+.bookmark-setting-box .bookmark-hover-settings{grid-column:2;grid-row:2}
+.bookmark-hover-row{display:flex;align-items:center;gap:16px;margin-top:10px}
+.bookmark-hover-row>span{display:flex;align-items:center;gap:8px;min-width:112px;font-size:13px;color:var(--text-dim)}
+.bookmark-hover-hint{display:block;margin-top:12px;font-size:11px;color:var(--muted)}
+
+.bookmark-hover-hint [data-svgicon]{display:inline-block;width:14px;height:14px;vertical-align:middle}

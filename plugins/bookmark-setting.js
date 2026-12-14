@@ -5,7 +5,9 @@
   const OVERFLOWS = ['scroll', 'dropdown', 'wrap'];
   const normalize = value => ({
     position: POSITIONS.includes(value?.position) ? value.position : 'top',
-    overflow: OVERFLOWS.includes(value?.overflow) ? value.overflow : 'scroll'
+    overflow: OVERFLOWS.includes(value?.overflow) ? value.overflow : 'scroll',
+    hoverList: value?.hoverList !== false,
+    hoverSmall: value?.hoverSmall !== false
   });
 
   registerPlugin('bookmark-setting', {
@@ -20,9 +22,12 @@
         options = {
           position: bookmark.loadData('bookmarkTabPos') || 'top',
           overflow: bookmark.loadData('bookmarkTabOverflow') || 'scroll',
+          hoverList: bookmark.loadData('bookmarkHoverPreview')?.list !== false,
+          hoverSmall: bookmark.loadData('bookmarkHoverPreview')?.small !== false,
           onApply(next) {
             bookmark.saveData(next.position, 'bookmarkTabPos');
             bookmark.saveData(next.overflow, 'bookmarkTabOverflow');
+            bookmark.saveData({list: next.hoverList, small: next.hoverSmall}, 'bookmarkHoverPreview');
             bookmark.applyTabSettings?.(next);
           }
         };
@@ -39,12 +44,12 @@
       if (this.dialog?.isConnected) return;
       const dialog = document.createElement('dialog');
       dialog.className = 'bookmark-setting-dialog app-dialog';
-      dialog.setAttribute('aria-label', '頁籤設定');
+      dialog.setAttribute('aria-label', '書籤設定');
       dialog.innerHTML = `
         <form class="bookmark-setting-box tb-settings app-dialog-panel-medium" method="dialog">
           <header class="app-modal-header">
             <span class="app-modal-header-icon" aria-hidden="true">${resolveIcon('setting')}</span>
-            <div class="app-modal-header-info"><h2 class="app-modal-header-title bookmark-setting-title">頁籤設定</h2><p class="app-modal-header-subtitle">自訂書籤頁籤與管理資料清理</p></div>
+            <div class="app-modal-header-info"><h2 class="app-modal-header-title bookmark-setting-title">書籤設定</h2><p class="app-modal-header-subtitle">自訂書籤頁籤與管理資料清理</p></div>
             <button type="button" class="app-modal-header-close bookmark-setting-close" aria-label="關閉設定">✕</button>
           </header>
           <div class="bookmark-setting-workspace app-dialog-body">
@@ -76,6 +81,12 @@
               </div>
               <small class="bookmark-setting-hint" hidden>左右側頁籤不使用水平溢出模式</small>
             </section>
+            <section class="setting-section bookmark-hover-settings">
+              <div class="setting-section-title"><span>快照預覽</span><small>滑鼠經過書籤時，自動顯示快照預覽。</small></div>
+              <div class="bookmark-hover-row"><span>${resolveIcon('bookmarkViewList', null, 16)} 清單模式</span><button type="button" class="setting-switch" role="switch" aria-label="清單模式快照預覽" data-hover-setting="hoverList"><span></span></button></div>
+              <div class="bookmark-hover-row"><span>${resolveIcon('bookmarkViewSmall', null, 16)} 小圖示模式</span><button type="button" class="setting-switch" role="switch" aria-label="小圖示模式快照預覽" data-hover-setting="hoverSmall"><span></span></button></div>
+              <small class="bookmark-hover-hint">關閉後仍可點擊 ${resolveIcon('bookmarkPreview')} 查看快照。</small>
+            </section>
             </div>
             <div class="bookmark-setting-cleanup" data-setting-panel="cleanup" hidden>
               ${GuestDiffPanel.cleanupSetting}
@@ -91,7 +102,7 @@
       GuestDiffPanel.bindCleanupSettings(dialog, target => window.plugins['bookmark-guest'].openGuestCleanup(target));
       const title = dialog.querySelector('.bookmark-setting-title');
       const unsaved = dialog.querySelector('.bookmark-setting-unsaved');
-      const changed = () => this.draft.position !== this.baseline.position ||
+      const changed = () => this.draft.hoverList !== this.baseline.hoverList || this.draft.hoverSmall !== this.baseline.hoverSmall || this.draft.position !== this.baseline.position ||
         ((['top','bottom'].includes(this.draft.position) ? this.draft.overflow : 'scroll') !==
          (['top','bottom'].includes(this.baseline.position) ? this.baseline.overflow : 'scroll'));
       const sync = () => {
@@ -116,8 +127,18 @@
           button.setAttribute('aria-pressed', String(active));
         });
         dialog.querySelector('.bookmark-setting-hint').hidden = horizontal;
+        dialog.querySelectorAll('[data-hover-setting]').forEach(button => {
+          const active = this.draft[button.dataset.hoverSetting];
+          button.classList.toggle('on', active);
+          button.setAttribute('aria-checked', String(active));
+        });
         sync();
       };
+      dialog.querySelectorAll('[data-hover-setting]').forEach(button => button.addEventListener('click', () => {
+        const key = button.dataset.hoverSetting;
+        this.draft[key] = !this.draft[key];
+        this.refreshSettings();
+      }));
       dialog.querySelectorAll('[data-pos]').forEach(button => button.addEventListener('click', () => {
         this.draft.position = button.dataset.pos;
         this.refreshSettings();
@@ -141,7 +162,7 @@
       footerAction.addEventListener('click', () => {
         if (footerAction.dataset.settingFooterAction === 'close') { close(); return; }
         const next = { position: this.draft.position,
-          overflow: ['top','bottom'].includes(this.draft.position) ? this.draft.overflow : 'scroll' };
+          overflow: ['top','bottom'].includes(this.draft.position) ? this.draft.overflow : 'scroll', hoverList: this.draft.hoverList, hoverSmall: this.draft.hoverSmall };
         try {
           if (typeof this.onApply === 'function') this.onApply(next);
           this.baseline = { ...next };
