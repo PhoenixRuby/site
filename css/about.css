@@ -11,3 +11,9 @@
 .global-about-body{flex: 1;min-width: 0;overflow-y: auto;overscroll-behavior: contain;padding: 16px 30px 40px;box-sizing: border-box;scrollbar-width: thin;scrollbar-color: var(--border) transparent;background: var(--bg)}
 .global-about-section{margin-bottom: 28px;scroll-margin-top: 12px}
 @media(max-width: 650px){.global-about-toc{width:130px;flex-basis: 130px} .global-about-toc-item{font-size: 12px;padding: 8px 5px} .global-about-body{padding: 12px 14px 30px}}
+
+#developerBg .nice-scroll-container{position:relative;scrollbar-width:none}
+#developerBg .nice-scroll-container::-webkit-scrollbar{display:none}
+.about-version-panel{overflow-wrap:anywhere}
+.about-version-actions{display:flex;gap:8px;flex-wrap:wrap}
+.about-version-actions button{flex:0 1 auto}

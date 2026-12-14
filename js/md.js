@@ -84,7 +84,7 @@
       headingClass = '',
       niceScroll = false,
       searchLabel = '搜尋說明', placeholder = searchLabel,
-      parse = splitByHeading
+      parse = splitByHeading, enhance = null
     } = options;
     const helpWrap = document.createElement('div');
     helpWrap.innerHTML = `
@@ -251,6 +251,7 @@
         const renderedSections = await Promise.all(documentData.sections.map(
           section => renderSection(section, sectionClass, headingClass)
         ));
+        if (enhance) await enhance(renderedSections, documentData);
         const renderedToc = renderedSections.map(
           (section, index) => createTocItem(section, documentData.sections[index].title)
         );
