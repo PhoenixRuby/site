@@ -1,6 +1,32 @@
-if ('serviceWorker' in navigator) {
+{
   const serviceWorker = navigator.serviceWorker;
-  let controller = serviceWorker.controller;
+  const workerUrl = new URL('./service-worker.js', document.baseURI);
+  const scopeUrl = new URL('./', workerUrl).href;
+  function bounded(promise, ms, label) {
+    let timer;
+    return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(label + '逾時')), ms); })]).finally(() => clearTimeout(timer));
+  }
+  async function serverSource() {
+    const response = await fetch(workerUrl, {cache:'no-store', signal: AbortSignal.timeout(15000)});
+    if (!response.ok) throw new Error('HTTP '+response.status);
+    return response.text();
+  }
+  async function fallbackRefresh() {
+    // Verify connectivity before removing cached resources. Never touch user storage.
+    const page = await fetch(location.href, {cache:'no-store', signal: AbortSignal.timeout(15000)});
+    if (!page.ok) throw new Error('HTTP '+page.status);
+    if (globalThis.caches) {
+      for (const name of await caches.keys()) {
+        if (!name.startsWith('site3-')) continue;
+        const cache = await caches.open(name);
+        for (const request of await cache.keys()) {
+          if (request.url.startsWith(scopeUrl)) await cache.delete(request);
+        }
+      }
+    }
+    location.reload();
+  }
+  let controller = serviceWorker?.controller;
   let registration;
   let updateReady = false;
   let requestedUpdate = false;
@@ -30,7 +56,7 @@ if ('serviceWorker' in navigator) {
     else document.addEventListener('DOMContentLoaded', () => document.body.append(notice), { once: true });
   }
 
-  serviceWorker.addEventListener('controllerchange', () => {
+  serviceWorker?.addEventListener('controllerchange', () => {
     const previous = controller;
     controller = serviceWorker.controller;
     if (!previous || !controller || previous === controller) return;
@@ -52,37 +78,54 @@ if ('serviceWorker' in navigator) {
     });
   }
   async function check() {
-    if (!registration) throw new Error('SW 尚未註冊');
-    const response = await fetch(registration.active?.scriptURL || './service-worker.js', {cache:'no-store'});
-    if (!response.ok) throw new Error('HTTP '+response.status);
-    const source = await response.text();
+    const source = await serverSource();
     const version = source.match(/const\s+SITE_VERSION\s*=\s*['"]([^'"]+)['"]/);
     const cache = source.match(/const\s+CACHE_NAME\s*=\s*['"]([^'"]+)['"]/);
     if (!cache) throw new Error('無法辨識伺服器版本');
-    await registration.update();
+    if (registration) await bounded(registration.update(), 20000, '檢查更新');
     return {version:version?.[1] || cache[1], cache:cache[1]};
   }
   globalThis.SiteUpdate = {
-    info: () => ask(serviceWorker.controller, 'SITE_INFO'), check,
+    info: () => ask(serviceWorker?.controller, 'SITE_INFO', 3000), check,
     async refresh() {
-      await check();
-      const installing = registration.installing;
-      if (installing) await new Promise((resolve,reject) => {
-        const timer = setTimeout(() => reject(new Error('新版安裝逾時')), 120000);
-        const state = () => { if (['installed','activated','redundant'].includes(installing.state)) { clearTimeout(timer); installing.removeEventListener('statechange',state); installing.state === 'redundant' ? reject(new Error('新版安裝失敗')) : resolve(); } };
-        installing.addEventListener('statechange',state); state();
-      });
-      if (registration.waiting) {
-        requestedUpdate = true;
-        registration.waiting.postMessage({type:'SKIP_WAITING'});
-        return;
+      // A legacy worker may never answer SITE_INFO/SITE_REFRESH.
+      await serverSource();
+      try {
+        if (!registration && serviceWorker) registration = await bounded(serviceWorker.register(workerUrl, {updateViaCache:'none'}), 15000, '註冊更新服務');
+        if (registration) await bounded(registration.update(), 20000, '檢查更新');
+        const installing = registration?.installing;
+        if (installing) await bounded(new Promise((resolve, reject) => {
+          const state = () => {
+            if (!['installed','activated','redundant'].includes(installing.state)) return;
+            installing.removeEventListener('statechange', state);
+            installing.state === 'redundant' ? reject(new Error('新版安裝失敗')) : resolve();
+          };
+          installing.addEventListener('statechange', state); state();
+        }), 45000, '新版安裝');
+        if (registration?.waiting) {
+          const waiting = registration.waiting;
+          await bounded(new Promise((resolve, reject) => {
+            const state = () => {
+              if (!['activated','redundant'].includes(waiting.state)) return;
+              waiting.removeEventListener('statechange', state);
+              waiting.state === 'activated' ? resolve() : reject(new Error('新版啟用失敗'));
+            };
+            waiting.addEventListener('statechange', state);
+            waiting.postMessage({type:'SKIP_WAITING'}); state();
+          }), 15000, '新版啟用');
+        }
+        const active = serviceWorker?.controller;
+        await ask(active, 'SITE_INFO', 3000);
+        await ask(active, 'SITE_REFRESH', 45000);
+        location.reload();
+      } catch (error) {
+        console.warn('更新服務無法完成刷新，改用本站資源快取刷新。', error);
+        await bounded(fallbackRefresh(), 20000, '替代刷新');
       }
-      await ask(serviceWorker.controller, 'SITE_REFRESH', 120000);
-      location.reload();
     }
   };
 
-  serviceWorker.register('./service-worker.js', {updateViaCache: 'none'}).then(result => {
+  serviceWorker?.register('./service-worker.js', {updateViaCache: 'none'}).then(result => {
     registration = result;
     const checkWaiting = () => {
       if (registration.waiting && serviceWorker.controller) showUpdate();

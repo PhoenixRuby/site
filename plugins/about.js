@@ -33,11 +33,14 @@
       catch(e) { status.textContent = '檢查失敗：'+e.message; }
       finally { check.disabled = refresh.disabled = false; }
     };
-    refresh.onclick = async () => {
-      if (!window.confirm('強制刷新將重新載入頁面，請先確認所有編輯已儲存。是否繼續？')) return;
+    refresh.onclick = () => {
+      if (typeof window.confirmAction !== 'function') { status.textContent = '確認視窗尚未載入，請稍後再試。'; return; }
+      window.confirmAction({message: '強制刷新將重新取得程式資源並重新載入頁面，請先確認所有編輯已儲存。是否繼續？', confirmText: '強制刷新', cancelText: '取消'}, async () => {
       check.disabled = refresh.disabled = true;
       status.textContent = '正在重新取得程式資源…';
-      try { await api.refresh(); } catch(e) { status.textContent = '刷新失敗：'+e.message; check.disabled = refresh.disabled = false; }
+      try { await api.refresh(); status.textContent = '已取得程式資源，正在重新載入…'; } catch(e) { status.textContent = '刷新失敗：'+e.message; }
+      finally { check.disabled = refresh.disabled = false; }
+      });
     };
   }
 

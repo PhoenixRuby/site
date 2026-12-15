@@ -165,6 +165,10 @@ function switchMode(mode) {
   viewMode = mode;
   window.viewMode = mode;
   document.body.dataset.viewMode = mode;
+  document.querySelectorAll('.bm-reader-bg').forEach(reader => {
+    if (mode === 'bookmark') reader.style.removeProperty('display');
+    else reader.style.display = 'none';
+  });
   var activePlugin = window.plugins[mode];
   if (activePlugin && activePlugin.main) {
     document.title = activePlugin.label || mode;

@@ -1337,3 +1337,109 @@ html.site-tooltip-ready .bm-compare-tools12 button[data-tooltip]::before,html.si
 .bm-view-card .bm-inline-actions{top:6px;right:6px;left:auto;transform:none}
 .bm-view-card .bm-card:hover .bm-inline-actions,.bm-view-card .bm-card:has(:focus-visible) .bm-inline-actions{transform:none;animation:bmSmall82 .16s ease-out}
 @media(prefers-reduced-motion:reduce){.bm-view-card .bm-inline-actions{animation:none!important}}
+
+/* 8.2.62 — note find is a normal toolbar row, scoped to each note. */
+.bm-find-bar.bm-find-inline{position:static;display:flex;flex:0 0 auto;flex-wrap:wrap;align-items:center;gap:5px 8px;min-width:0;width:100%;box-sizing:border-box;padding:6px 8px;border:0;border-bottom:1px solid var(--border);border-radius:0;box-shadow:none;z-index:auto;background:var(--surface);animation:bm-find-enter8262 .16s ease-out}
+.bm-find-inline .bm-find-input{flex:1 1 110px;width:160px;min-width:48px;max-width:100%;box-sizing:border-box}
+.bm-find-group{display:flex;align-items:center;gap:3px;flex:0 0 auto;min-width:0;max-width:100%;border-left:1px solid var(--border);padding-left:6px}
+.bm-find-group[hidden]{display:none!important}
+.bm-find-kind{display:inline-flex;align-items:center;color:var(--text-dim)}
+.bm-find-kind svg{width:16px;height:16px}
+.bm-find-inline .bm-find-counter{min-width:35px;font-variant-numeric:tabular-nums}
+.bm-find-inline .bm-find-nav{padding:2px 5px}
+.bm-find-inline .bm-find-nav:disabled{opacity:.35;cursor:default}
+.bm-find-inline .bm-find-close{margin-left:auto;flex:none}
+.bm-find-inline .bm-find-results-toggle{display:inline-flex;align-items:center;padding:3px}
+.CodeMirror .bm-find-match{background:rgba(255,200,0,.4);color:inherit}
+.CodeMirror .bm-find-current{background:#f97316;color:#fff}
+@keyframes bm-find-enter8262{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.bm-find-bar.bm-find-inline{animation:none}}
+
+/* 8.2.63: result resize feedback and module visibility */
+.bm-find-grip8210:hover,.bm-find-grip8210.dragging{background:var(--accent);}
+body[data-view-mode]:not([data-view-mode="bookmark"]) .bm-reader-bg{display:none!important;}
+/* 8.2.64: each result panel belongs to its own split region */
+.bm-work82 > .bm-find-results8210{position:absolute;bottom:0;box-sizing:border-box;min-height:0;max-height:calc(100% - 70px);z-index:1}
+.bm-work82 > .bm-find-results8210[data-kind=source]{left:0;width:var(--left827)}
+.bm-work82 > .bm-find-results8210[data-kind=preview]{right:0;width:var(--right827)}
+.bm-work82 > .bm-reader-editor{height:calc(100% - var(--find-source-height,0px));bottom:auto}
+.bm-work82 > .bm-preview82{height:calc(100% - var(--find-preview-height,0px));bottom:auto}
+.bm-find-inline button:not(:disabled):hover,.bm-find-results8210 header button:hover{background:var(--accent)!important;color:white!important;border-radius:4px}
+.bm-find-inline .bm-find-results-toggle.active{background:var(--accent);color:white;border-radius:4px}
+.bm-find-inline .bm-note-search64{flex:1 1 250px;min-width:0;max-width:100%}
+.bm-note-search64 .bm-quick-field{width:100%;gap:4px;padding:3px;min-height:36px}
+.bm-note-search64 .bm-quick-tags{flex:1;max-width:none;min-width:50px}
+.bm-note-search64 .bm-find-input{border:0;background:transparent;min-width:50px}
+.bm-note-search64 button{flex:none;border:0;background:transparent;color:var(--text);cursor:pointer;padding:4px;border-radius:4px}
+.bm-note-search64 .bm-case-toggle{border-right:1px solid var(--border);border-radius:0}
+.bm-note-search64 .bm-case-toggle[aria-pressed=true]{color:var(--accent)}
+.bm-note-search64 .bm-quick-logic{height:20px;overflow:hidden;background:#638fa3;color:white;padding:2px 6px;font-size:11px}
+.bm-note-search64 .bm-quick-logic[data-logic=or]{background:#b28b69}
+.bm-note-search64 .bm-note-submit64{background:var(--accent);color:white}
+.bm-note-search64 button svg{width:20px;height:20px}
+.bm-note-search64 .bm-quick-tag{white-space:nowrap;border:1px solid currentColor;margin:0 2px;font-size:12px}
+
+/* 8.2.65: note search controls and shared tag palette */
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c0{color:#51cbee;border-color:#51cbee;background:color-mix(in srgb,#51cbee 15%,transparent);}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c0:hover{background:color-mix(in srgb,#51cbee 35%,var(--surface))!important;border-color:#51cbee!important;color:white!important;}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c1{color:#f5a623;border-color:#f5a623;background:color-mix(in srgb,#f5a623 15%,transparent);}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c1:hover{background:color-mix(in srgb,#f5a623 35%,var(--surface))!important;border-color:#f5a623!important;color:white!important;}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c2{color:#7ed321;border-color:#7ed321;background:color-mix(in srgb,#7ed321 15%,transparent);}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c2:hover{background:color-mix(in srgb,#7ed321 35%,var(--surface))!important;border-color:#7ed321!important;color:white!important;}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c3{color:#e91e8c;border-color:#e91e8c;background:color-mix(in srgb,#e91e8c 15%,transparent);}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c3:hover{background:color-mix(in srgb,#e91e8c 35%,var(--surface))!important;border-color:#e91e8c!important;color:white!important;}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c4{color:#c8b800;border-color:#c8b800;background:color-mix(in srgb,#c8b800 15%,transparent);}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c4:hover{background:color-mix(in srgb,#c8b800 35%,var(--surface))!important;border-color:#c8b800!important;color:white!important;}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c5{color:#9b59b6;border-color:#9b59b6;background:color-mix(in srgb,#9b59b6 15%,transparent);}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c5:hover{background:color-mix(in srgb,#9b59b6 35%,var(--surface))!important;border-color:#9b59b6!important;color:white!important;}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c6{color:#e74c3c;border-color:#e74c3c;background:color-mix(in srgb,#e74c3c 15%,transparent);}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c6:hover{background:color-mix(in srgb,#e74c3c 35%,var(--surface))!important;border-color:#e74c3c!important;color:white!important;}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c7{color:#1abc9c;border-color:#1abc9c;background:color-mix(in srgb,#1abc9c 15%,transparent);}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c7:hover{background:color-mix(in srgb,#1abc9c 35%,var(--surface))!important;border-color:#1abc9c!important;color:white!important;}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c8{color:#3498db;border-color:#3498db;background:color-mix(in srgb,#3498db 15%,transparent);}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c8:hover{background:color-mix(in srgb,#3498db 35%,var(--surface))!important;border-color:#3498db!important;color:white!important;}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c9{color:#7ab800;border-color:#7ab800;background:color-mix(in srgb,#7ab800 15%,transparent);}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-c9:hover{background:color-mix(in srgb,#7ab800 35%,var(--surface))!important;border-color:#7ab800!important;color:white!important;}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-cx{color:#aaa;border-color:#aaa;background:color-mix(in srgb,#aaa 15%,transparent);}
+.bm-note-search64 .bm-quick-tags .bm-quick-tag.bmsc-stag-cx:hover{background:color-mix(in srgb,#aaa 35%,var(--surface))!important;border-color:#aaa!important;color:white!important;}
+.bm-work82 .bm-find-match.bmsc-stag-c0:not(.bm-find-current){background:color-mix(in srgb,#51cbee 38%,transparent);color:inherit}
+.bm-work82 .bm-find-match.bmsc-stag-c1:not(.bm-find-current){background:color-mix(in srgb,#f5a623 38%,transparent);color:inherit}
+.bm-work82 .bm-find-match.bmsc-stag-c2:not(.bm-find-current){background:color-mix(in srgb,#7ed321 38%,transparent);color:inherit}
+.bm-work82 .bm-find-match.bmsc-stag-c3:not(.bm-find-current){background:color-mix(in srgb,#e91e8c 38%,transparent);color:inherit}
+.bm-work82 .bm-find-match.bmsc-stag-c4:not(.bm-find-current){background:color-mix(in srgb,#c8b800 38%,transparent);color:inherit}
+.bm-work82 .bm-find-match.bmsc-stag-c5:not(.bm-find-current){background:color-mix(in srgb,#9b59b6 38%,transparent);color:inherit}
+.bm-work82 .bm-find-match.bmsc-stag-c6:not(.bm-find-current){background:color-mix(in srgb,#e74c3c 38%,transparent);color:inherit}
+.bm-work82 .bm-find-match.bmsc-stag-c7:not(.bm-find-current){background:color-mix(in srgb,#1abc9c 38%,transparent);color:inherit}
+.bm-work82 .bm-find-match.bmsc-stag-c8:not(.bm-find-current){background:color-mix(in srgb,#3498db 38%,transparent);color:inherit}
+.bm-work82 .bm-find-match.bmsc-stag-c9:not(.bm-find-current){background:color-mix(in srgb,#7ab800 38%,transparent);color:inherit}
+.bm-work82 .bm-find-match.bmsc-stag-cx:not(.bm-find-current){background:color-mix(in srgb,#aaa 38%,transparent);color:inherit}
+
+.bm-find-inline .bm-note-search64{flex:1 1 300px;min-width:min(300px,100%)}
+.bm-find-controls65{display:flex;align-items:center;justify-content:center;gap:6px;flex:0 0 auto;max-width:100%;min-width:0;position:relative;flex-wrap:wrap}
+.bm-find-controls65 .bm-find-close{margin-left:0}
+.bm-reader-inner{container-type:inline-size}
+@container (max-width: 660px){
+ .bm-find-inline .bm-note-search64{flex:1 0 100%;width:100%;min-width:0}
+ .bm-find-controls65{flex:1 0 100%;box-sizing:border-box;padding-inline:24px;justify-content:center}
+ .bm-find-controls65 .bm-find-close{position:absolute;right:0;top:50%;transform:translateY(-50%)}
+ .bm-find-controls65 .bm-find-group:first-child{border-left:0;padding-left:0}
+}
+.bm-note-search64 .bm-quick-field .bm-case-toggle{border-radius:5px;box-sizing:border-box}
+.bm-note-search64 .bm-quick-field .bm-case-toggle[aria-pressed=true]{background:var(--accent);color:#fff;border-radius:5px}
+.bm-note-search64 .bm-quick-field .bm-quick-logic[data-logic]{display:block;width:34px;height:16px;min-height:0;line-height:16px;padding:0;border-radius:5px;box-sizing:border-box}
+.bm-note-search64 .bm-quick-field :is(.bm-note-submit64,.bm-history-toggle){display:inline-flex;align-items:center;justify-content:center;width:30px!important;height:30px!important;min-width:30px;min-height:30px;padding:0!important;box-sizing:border-box;border-radius:5px!important;flex:0 0 30px}
+.bm-note-search64 .bm-quick-field :is(.bm-note-submit64,.bm-history-toggle) svg{width:20px;height:20px}
+html.site-tooltip-ready .bm-find-inline [data-tooltip]::before,html.site-tooltip-ready .bm-find-inline [data-tooltip]::after,html.site-tooltip-ready .bm-find-results8210 [data-tooltip]::before,html.site-tooltip-ready .bm-find-results8210 [data-tooltip]::after{content:none!important;display:none!important}
+.bm-reader-bg .bm-reader-pane-nav button:not(:disabled){opacity:1;color:var(--text)!important}
+.bm-reader-bg .bm-reader-pane-nav button:not(:disabled) [data-svgicon]{opacity:1!important;color:inherit!important;background-color:currentColor!important}
+.bm-reader-bg .bm-reader-pane-nav button:not(:disabled):hover{color:#fff!important}
+.bm-reader-bg .bm-reader-pane-nav button:disabled{opacity:.25}
+
+/* Fix 8.2.67: consistent note-find button geometry in every state. */
+.bm-find-inline .bm-find-controls65 :is(.bm-find-nav,.bm-find-results-toggle,.bm-find-close){
+ display:inline-flex;align-items:center;justify-content:center;
+ box-sizing:border-box;width:24px;height:24px;min-width:24px;min-height:24px;max-width:24px;max-height:24px;
+ flex:0 0 24px;padding:0;border-radius:4px;font-size:14px;line-height:1;
+}
+.bm-find-inline .bm-find-controls65 :is(.bm-find-nav,.bm-find-results-toggle,.bm-find-close) svg{width:16px;height:16px;flex:none;display:block}
+.bm-find-inline .bm-note-search64 .bm-quick-field :is(.bm-note-submit64,.bm-history-toggle){max-width:30px;max-height:30px;line-height:1}
