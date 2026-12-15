@@ -252,6 +252,21 @@ loop();
     const blob = new Blob([workerScript], { type: "application/javascript" });
     const worker = new Worker(URL.createObjectURL(blob));
 
+    // Keep the favicon independent of requestAnimationFrame (paused in background tabs).
+    let lastFaviconSecond = -1;
+    function updateCountdownFavicon() {
+      if (!countdownRunning || !secretKeys.length || window.viewMode !== 'card') return;
+      const now = Math.floor(Date.now() / 1000);
+      if (now === lastFaviconSecond) return;
+      lastFaviconSecond = now;
+      const remaining = 30 - now % 30;
+      refreshFaviconWithNumber(remaining / 30, remaining);
+    }
+    worker.onmessage = updateCountdownFavicon;
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) { lastFaviconSecond = -1; updateCountdownFavicon(); }
+    });
+
     // initTOTP
     function initTOTP() {
       secretKeys.forEach((secret, index) => {
@@ -301,7 +316,10 @@ loop();
         });
       };
 
+      if (countdownRunning) return;
       countdownRunning = true;
+      lastFaviconSecond = -1;
+      updateCountdownFavicon();
       const update = () => {
         if (!countdownRunning) return;
         const now = Math.floor(Date.now() / 1000);
@@ -331,7 +349,7 @@ loop();
 
         if (!isResetting) {
           circle.style.strokeDashoffset = circumference * (1 - progress);
-          if (window.viewMode === 'card') refreshFaviconWithNumber(progress, timeLeft);
+          updateCountdownFavicon();
         }
 
         requestAnimationFrame(update);

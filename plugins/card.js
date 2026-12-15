@@ -127,6 +127,63 @@ registerPlugin('card', {
 		return wrapper;
 	}
 
+    function expiryInfo(date, days) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !Number.isInteger(Number(days)) || Number(days)<1 || Number(days)>36500) return null;
+      const start = Date.parse(date+'T00:00:00Z');
+      if (!Number.isFinite(start)) return null;
+      const now = new Date();
+      const today = Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
+      const end = start + Number(days)*86400000;
+      const remaining = (end-today)/86400000;
+      return {end:new Date(end).toISOString().slice(0,10),remaining,color:remaining>14?'green':remaining>7?'yellow':remaining>3?'orange':remaining>0?'red':'expired', label:remaining<0?'已過期 '+(-remaining)+' 天':remaining===0?'今日到期':'剩餘 '+remaining+' 天'};
+    }
+    function hasExpirySettings(item) {
+      return Boolean(item._passwordChangedAt || item._passwordValidityDays);
+    }
+    const expiryItems = new WeakMap();
+    function updateExpiry(li, item) {
+      const info = expiryInfo(item._passwordChangedAt,item._passwordValidityDays);
+      if (!info) return;
+      li.dataset.expiryState = info.color;
+      let mark = li.querySelector('.card-expiry-mark');
+      if (info.remaining <= 14) {
+        if (!mark) { mark = document.createElement('span'); mark.setAttribute('aria-hidden','true'); li.append(mark); }
+        mark.className = 'card-expiry-mark '+info.color;
+        mark.textContent = info.remaining<=0?'!':String(info.remaining);
+      } else if (mark) mark.remove();
+      li.dataset.tooltip='設定日期：'+item._passwordChangedAt+'\n有效天數：'+item._passwordValidityDays+' 天\n到期日期：'+info.end+'\n'+info.label;
+    }
+    function decorateExpiry(li, item) {
+      if (!expiryInfo(item._passwordChangedAt,item._passwordValidityDays)) return;
+      expiryItems.set(li,item);
+      li.classList.add('card-expiry-host','has-tooltip');
+      updateExpiry(li,item);
+      li.addEventListener('mouseenter',()=>li.classList.toggle('to-bottom',li.getBoundingClientRect().top<70));
+    }
+    const expiryDay = () => new Date().toDateString();
+    let lastExpiryDay = expiryDay();
+    function checkExpiryDay() {
+      const day = expiryDay();
+      if (day === lastExpiryDay) return;
+      lastExpiryDay = day;
+      document.querySelectorAll('.card-expiry-host').forEach(li => {
+        const item = expiryItems.get(li);
+        if (item) updateExpiry(li,item);
+      });
+      document.querySelectorAll('.cm-expiry-editor').forEach(editor => editor.dispatchEvent(new Event('expirydaychange')));
+    }
+    self._expiryTimerCleanup?.();
+    
+    const onExpiryVisible = () => { if (!document.hidden) checkExpiryDay(); };
+    window.addEventListener('focus',checkExpiryDay);
+    window.addEventListener('pageshow',checkExpiryDay);
+    document.addEventListener('visibilitychange',onExpiryVisible);
+    self._expiryTimerCleanup = () => {
+      window.removeEventListener('focus',checkExpiryDay);
+      window.removeEventListener('pageshow',checkExpiryDay);
+      document.removeEventListener('visibilitychange',onExpiryVisible);
+    };
+
     // ── renderGrid ────────────────────────────────────────────────
 
     const guestCardReceiptKey = 'guest-card-import-receipts';
@@ -1031,10 +1088,11 @@ registerPlugin('card', {
           if (preview) {
             const guide = it.guide || (it.modal === 'wsl' || it.modal === 'cicd' ? it.modal : '');
             const kind = guide ? 'guide' : it.modal ? 'modal' :
-              ['link', 'user', 'key', 'db', 'ssh', 'recovery'].find(key => it[key]);
+              ['link', 'user', 'key', 'db', 'ssh', 'recovery'].find(key => it[key] || (key === 'key' && Object.hasOwn(it, 'key') && hasExpirySettings(it)));
             if (kind) {
               li.dataset.previewItem = itemIndex;
               li.appendChild(createCardIcon(kind, null, guide || it.modal || (kind === 'recovery' ? 'bookLock' : kind)));
+              if(kind==='key') decorateExpiry(li,it);
               ul.appendChild(li);
             }
             return;
@@ -1101,10 +1159,12 @@ registerPlugin('card', {
             li.appendChild(svg);
           }
 
-          if (it.key) {
+          if (it.key || (Object.hasOwn(it, 'key') && hasExpirySettings(it))) {
             const svg = createCardIcon("key", it.key);
-            li.dataset.copyContent = it.key;
+            if (it.key) li.dataset.copyContent = it.key;
+            else { li.classList.add('card-expiry-empty'); li.setAttribute('aria-label', '尚未填寫金鑰'); }
             li.appendChild(svg);
+            decorateExpiry(li,it);
           }
 
           if (it.db) {
@@ -1929,11 +1989,11 @@ registerPlugin('card', {
       (selected || options.firstElementChild).focus({ preventScroll: true });
     }
 
-    function createItemRow(key, value, hidden, shareItemId) {
+    function createItemRow(key, value, hidden, shareItemId, metadata = {}) {
       var row = document.createElement('div');
       row.className = 'cm-item-row';
       if (hidden) row.classList.add('cm-item-hidden');
-      const removeIcon = `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>`;
+      const removeIcon = `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>`;
       row.innerHTML = `
         <button type="button" class="cm-btn cm-item-kind" aria-haspopup="dialog"></button>
         <input type="text" placeholder="值" aria-label="項目值">
@@ -1972,10 +2032,20 @@ registerPlugin('card', {
       const editor = document.createElement('div');
       editor.className = 'cm-recovery-editor';
       editor.hidden = true;
-      editor.innerHTML = `<div class="cm-recovery-toolbar"><strong>備援碼設定</strong><button type="button" data-mode="list">逐筆編輯</button><button type="button" data-mode="bulk">批次編輯</button></div><div class="cm-recovery-list"></div><textarea rows="6" placeholder="每行一筆備援碼" aria-label="批次編輯備援碼"></textarea><button type="button" class="cm-recovery-add">＋ 新增一筆</button><small class="cm-recovery-hint"></small>`;
+      editor.innerHTML = `<div class="cm-recovery-toolbar"><div class="cm-recovery-switch" data-mode-current="list"><span aria-hidden="true"></span><button type="button" data-mode="list">逐筆編輯</button><button type="button" data-mode="bulk">批次編輯</button></div><button type="button" class="cm-btn cm-recovery-copy-all" title="整批複製" aria-label="整批複製" hidden></button></div><div class="cm-recovery-list"></div><textarea rows="6" placeholder="每行一筆備援碼" aria-label="批次編輯備援碼"></textarea><button type="button" class="cm-recovery-add">＋ 新增一筆</button><small class="cm-recovery-hint"></small>`;
       row.append(editor);
       const list = editor.querySelector('.cm-recovery-list'), bulk = editor.querySelector('textarea'), add = editor.querySelector('.cm-recovery-add'), hint = editor.querySelector('small');
       let mode = 'list', lines = input.value.split('\n');
+      const copyIcon = row.querySelector('.cm-copy-item').innerHTML;
+      const bulkCopy = editor.querySelector('.cm-recovery-copy-all');
+      bulkCopy.innerHTML = copyIcon;
+      async function copyRecovery(text) {
+        if (!text) return;
+        try { await navigator.clipboard.writeText(text); showToast('已複製備援碼'); }
+        catch (_) { showToast('無法複製備援碼'); }
+      }
+      bulkCopy.onclick = () => copyRecovery(lines.map(x=>x.trim()).filter(Boolean).join('\n'));
+      const recoverySwitch = editor.querySelector('.cm-recovery-switch');
       function syncRecovery() {
         input.value = lines.join('\n');
         // Text inputs strip newlines; retain the canonical multiline draft separately.
@@ -1997,22 +2067,52 @@ registerPlugin('card', {
       if(key==='recovery') lines=originalRecovery.map(x=>x.code);
       function drawRecovery() {
         list.hidden=mode!=='list'; bulk.hidden=mode!=='bulk'; add.hidden=mode!=='list';
-        editor.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+        bulkCopy.hidden=mode!=='bulk'; recoverySwitch.dataset.modeCurrent=mode;
+        editor.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.mode===mode)));
         bulk.value=lines.join('\n'); list.replaceChildren();
         lines.forEach((code,i)=>{
           const line=document.createElement('div'); line.className='cm-recovery-line';
           const number=document.createElement('span'); number.textContent=i+1;
-          const field=document.createElement('input'); field.type=row.classList.contains('cm-item-hidden')?'password':'text'; field.value=code; field.placeholder='備援碼';
+          const field=document.createElement('input'); field.type=row.classList.contains('cm-item-hidden')?'password':'text'; field.value=code; field.placeholder='輸入備援碼';
           field.oninput=()=>{lines[i]=field.value;syncRecovery();};
-          const del=document.createElement('button');del.type='button';del.textContent='×';del.title='刪除備援碼';del.onclick=()=>{lines.splice(i,1);drawRecovery();syncRecovery();};
-          line.append(number,field,del);list.append(line);
+          const reveal=document.createElement('button'); reveal.type='button'; reveal.className='cm-btn cm-eye-btn';
+          function drawReveal(){const masked=field.type==='password'; reveal.innerHTML=`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>${masked?'<path d="m3 3 18 18"/>':''}</svg>`; reveal.title=masked?'顯示備援碼':'隱藏備援碼'; reveal.setAttribute('aria-label',reveal.title);}
+          reveal.onclick=()=>{field.type=field.type==='password'?'text':'password';drawReveal();}; drawReveal();
+          const cp=document.createElement('button'); cp.type='button'; cp.className='cm-btn cm-copy-item'; cp.innerHTML=copyIcon; cp.title='複製備援碼'; cp.setAttribute('aria-label',cp.title); cp.onclick=()=>copyRecovery(field.value);
+          const del=document.createElement('button');del.type='button';del.className='cm-btn cm-btn-danger';del.innerHTML=removeIcon;del.title='刪除備援碼';del.setAttribute('aria-label',del.title);del.onclick=()=>{lines.splice(i,1);drawRecovery();syncRecovery();};
+          line.append(number,field,reveal,cp,del);list.append(line);
         });
         bulk.style.webkitTextSecurity=row.classList.contains('cm-item-hidden')?'disc':'none';
         const nonempty=lines.map(x=>x.trim()).filter(Boolean);hint.textContent=`共 ${nonempty.length} 筆`+(new Set(nonempty).size!==nonempty.length?' · 有重複備援碼':'');
       }
-      editor.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;drawRecovery();});
+      editor.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
+        const next=b.dataset.mode;
+        if(next===mode)return;
+        // Commit the current indicator position before changing its target.
+        const indicator=recoverySwitch.firstElementChild;
+        indicator.getBoundingClientRect();
+        mode=next;
+        recoverySwitch.dataset.modeCurrent=mode;
+        // Keep the switch mounted; only refresh the editor content.
+        drawRecovery();
+      });
       bulk.oninput=()=>{lines=bulk.value.split(/\r?\n/);syncRecovery();};
       add.onclick=()=>{lines.push('');drawRecovery();list.lastElementChild?.querySelector('input').focus();syncRecovery();};
+      const expiry = document.createElement('div');
+      expiry.className='cm-expiry-editor';
+      expiry.innerHTML='<label>設定日期<input type="date" aria-label="設定日期"></label><label>有效天數<input type="number" min="1" max="36500" step="1" placeholder="天數"></label><div class="cm-expiry-result"><span>到期日期</span><div class="cm-expiry-result-box"><output>—</output><button type="button" class="cm-btn cm-expiry-clear" title="清除效期" aria-label="清除效期"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 3 7M3 5v7h7"/></svg></button></div></div>';
+      row.append(expiry);
+      const [dateField,daysField]=expiry.querySelectorAll('input');
+      dateField.value=metadata._passwordChangedAt||''; daysField.value=metadata._passwordValidityDays||'';
+      row.readExpiry=()=>({date:dateField.value,days:daysField.value});
+      function drawExpiry(){const info=expiryInfo(dateField.value,daysField.value); expiry.dataset.state=info?.color||''; expiry.querySelector('output').textContent=info?info.end+' · '+info.label:'—'; expiry.querySelector('button').disabled=!dateField.value&&!daysField.value;}
+      const onExpiryDate = ()=>{if(dateField.value&&!daysField.value)daysField.value='90';drawExpiry();cardMark();};
+      dateField.addEventListener('input',onExpiryDate);
+      dateField.addEventListener('change',onExpiryDate);
+      daysField.addEventListener('input',()=>{drawExpiry();cardMark();});
+      expiry.querySelector('button').onclick=()=>{dateField.value=daysField.value='';drawExpiry();cardMark();};
+      expiry.addEventListener('expirydaychange',drawExpiry);
+      drawExpiry();
       const copy = row.querySelector('.cm-copy-item');
       copy.disabled = !input.value;
       input.addEventListener('input', () => { copy.disabled = !input.value; });
@@ -2029,8 +2129,12 @@ registerPlugin('card', {
         renderTypeChange(kindButton, key, current, false);
         input.placeholder = current === 'recovery' ? '備援碼，以逗號或空格分隔' : '值';
         copy.hidden = current === 'recovery';
+        eye.hidden = current === 'recovery';
+        row.querySelector(':scope > .cm-btn-danger').innerHTML = current === 'recovery' ? '×' : removeIcon;
         input.hidden = current === 'recovery';
         editor.hidden = current !== 'recovery';
+        expiry.hidden = current !== 'key';
+        row.classList.toggle('cm-expiry-row',current==='key');
         row.classList.toggle('cm-recovery-row',current === 'recovery');
         if(current === 'recovery') drawRecovery();
         const label = itemTypes.get(current) || current;
@@ -2068,7 +2172,7 @@ registerPlugin('card', {
         cardMark();
       });
 
-      const remove = row.querySelector('.cm-btn-danger');
+      const remove = row.querySelector(':scope > .cm-btn-danger');
       remove.addEventListener('click', () => {
         const group = row.closest('.cm-group');
         if (!originalGroups.get(group)?.items.has(row)) {
@@ -2080,10 +2184,10 @@ registerPlugin('card', {
         }
         const deleted = row.classList.toggle('cm-item-deleted');
         kindButton.disabled = input.disabled = eye.disabled = deleted;
-        editor.inert = deleted;
+        editor.inert = expiry.inert = deleted;
         copy.disabled = deleted || !input.value;
         if (deleted) remove.textContent = '復原';
-        else remove.innerHTML = removeIcon;
+        else remove.innerHTML = row.dataset.kind === 'recovery' ? '×' : removeIcon;
         remove.title = deleted ? '復原刪除' : '刪除項目';
         remove.setAttribute('aria-label', remove.title);
         cardMark();
@@ -2133,9 +2237,9 @@ registerPlugin('card', {
           } else if (it.modal) {
             itemsContainer.appendChild(createItemRow('modal', it.modal, isHidden));
           } else {
-            var keys = Object.keys(it).filter(function(k) { return k !== '_hidden' && k !== '_cardShareItemId'; });
+            var keys = Object.keys(it).filter(function(k) { return !k.startsWith('_'); });
             keys.forEach(function (k) {
-              itemsContainer.appendChild(createItemRow(k, it[k], isHidden, it._cardShareItemId));
+              itemsContainer.appendChild(createItemRow(k, it[k], isHidden, it._cardShareItemId, it));
             });
           }
         });
@@ -2351,12 +2455,14 @@ registerPlugin('card', {
         const items = new Map();
         group.querySelectorAll('.cm-item-row:not(.cm-item-deleted)').forEach(row => {
           const key = row.dataset.kind;
-          const value = row.querySelector('input').value.trim();
-          if (!value && key !== 'recovery') return;
+          const value = row.querySelector(':scope > input').value.trim();
+          const expiry = key === 'key' ? row.readExpiry() : null;
+          if (!value && key !== 'recovery' && !(expiry && (expiry.date || expiry.days))) return;
           const item = key === 'modal' ? { [value]: value, modal: value } : { [key]: key === 'recovery' ? JSON.stringify(row.readRecovery()) : value };
           if (key === 'recovery' && !row.readRecovery().length) return;
           if (row.classList.contains('cm-item-hidden')) item._hidden = true;
           if (row.dataset.shareItemId && row.dataset.shareItemKind === key) item._cardShareItemId = row.dataset.shareItemId;
+          if(expiry) {const e=expiry; if(e.date)item._passwordChangedAt=e.date; if(Number.isInteger(Number(e.days))&&Number(e.days)>0&&Number(e.days)<=36500)item._passwordValidityDays=Number(e.days);}
           items.set(row, item);
         });
         groups.set(group, { name, items });
@@ -2368,7 +2474,7 @@ registerPlugin('card', {
       const sections = { 新增: [], 修改: [], 刪除: [], 排序: [] };
       const current = readGroups();
       const original = JSON.parse(originalCard);
-      const itemKind = item => item.modal ? 'modal' : Object.keys(item).find(key => key !== '_hidden' && key !== '_cardShareItemId');
+      const itemKind = item => item.modal ? 'modal' : Object.keys(item).find(key => !key.startsWith('_'));
       const typeLabel = key => itemTypes.get(key) || key;
       const itemPath = (name, item) => '群組「' + name + '」 / ' + typeLabel(itemKind(item));
       const formatValue = (kind, value) => {
@@ -2427,6 +2533,7 @@ registerPlugin('card', {
               : '內容已變更';
             sections.修改.push({ path, detail });
           }
+          if(old._passwordChangedAt!==item._passwordChangedAt||old._passwordValidityDays!==item._passwordValidityDays) sections.修改.push({path,detail:'密碼效期已變更'});
           if (Boolean(old._hidden) !== Boolean(item._hidden)) {
             sections.修改.push({ path, detail: '顯示狀態：' + (old._hidden ? '隱藏 → 顯示' : '顯示 → 隱藏') });
           }
@@ -2614,6 +2721,8 @@ registerPlugin('card', {
 
     // ── 12. Save button ────────────────────────────────────────────
     saveBtn.addEventListener('click', function () {
+      // Read the current form rather than relying on a prior dirty-state event.
+      cardMark();
       var card = buildCardFromForm();
       if (!card.title) {
         editorCollapsed = false;

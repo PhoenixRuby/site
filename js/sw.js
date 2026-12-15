@@ -31,14 +31,31 @@
   let updateReady = false;
   let requestedUpdate = false;
   let notice;
+  const initialWorker = controller;
+  let pageVersion = initialWorker ? ask(initialWorker,'SITE_INFO',3000).then(info=>info.version).catch(()=>null) : null;
+  let versionRequest = 0;
+  async function updateNoticeVersions() {
+    const request = ++versionRequest;
+    const target = registration?.waiting || (updateReady ? controller : null);
+    if (!target) return;
+    const [oldVersion,newVersion] = await Promise.all([pageVersion,ask(target,'SITE_INFO',3000).then(info=>info.version).catch(()=>null)]);
+    if (request !== versionRequest || !notice) return;
+    const line = notice.querySelector('.site-update-versions');
+    line.hidden = !newVersion;
+    line.textContent = newVersion ? (oldVersion ? `v${oldVersion} → v${newVersion}` : `新版 v${newVersion}`) : '';
+  }
 
   function showUpdate() {
-    if (notice) return;
+    if (notice) { updateNoticeVersions(); return; }
     notice = document.createElement('aside');
     notice.className = 'site-update-notice';
     const message = document.createElement('span');
     message.setAttribute('role', 'status');
     message.textContent = '有新版本可用';
+    const versions = document.createElement('small');
+    versions.className = 'site-update-versions';
+    versions.hidden = true;
+    message.append(versions);
     const reload = document.createElement('button');
     reload.type = 'button';
     reload.textContent = '重新整理';
@@ -52,6 +69,7 @@
       }
     });
     notice.append(message, reload);
+    updateNoticeVersions();
     if (document.body) document.body.append(notice);
     else document.addEventListener('DOMContentLoaded', () => document.body.append(notice), { once: true });
   }
@@ -59,6 +77,7 @@
   serviceWorker?.addEventListener('controllerchange', () => {
     const previous = controller;
     controller = serviceWorker.controller;
+    if (!previous && controller && !pageVersion) pageVersion = ask(controller,'SITE_INFO',3000).then(info=>info.version).catch(()=>null);
     if (!previous || !controller || previous === controller) return;
     if (requestedUpdate) {
       location.reload();

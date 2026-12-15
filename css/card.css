@@ -1231,3 +1231,80 @@ dialog.app-dialog .card-share-content.nice-scroll-container::-webkit-scrollbar {
 /* 8.2.54: recovery entry follows Card theme. */
 .card-recovery-entry button [data-svgicon="bookLock"]{color:var(--text-dim);background-color:currentColor}
 .card-recovery-entry button:hover [data-svgicon="bookLock"]{color:var(--text)}
+
+/* Password expiry: preserve the existing icon and button geometry. */
+.item-group li.card-expiry-host{position:relative}
+.card-expiry-mark{position:absolute;right:1px;bottom:1px;min-width:12px;height:12px;padding:0 2px;box-sizing:border-box;border-radius:8px;display:flex;align-items:center;justify-content:center;pointer-events:none;font-size:9px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1;box-shadow:0 0 0 1.5px var(--surface2);color:#fff}
+.card-expiry-mark.yellow{background:#f4cf38;color:#292929}.card-expiry-mark.orange{background:#e77b22}.card-expiry-mark.red{background:#e94b50}
+.item-group li:hover .card-expiry-mark{box-shadow:0 0 0 1.5px var(--border)}
+.cm-item-row.cm-expiry-row{flex-wrap:wrap}.cm-expiry-editor[hidden]{display:none!important}
+/* 8.2.75: responsive expiry settings within the key row. */
+.cm-editor-panel .cm-item-row.cm-expiry-row{box-sizing:border-box;border:1px solid var(--border);border-radius:6px;padding:8px;margin:4px 0;}
+.cm-expiry-editor{flex:0 0 100%;min-width:0;box-sizing:border-box;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px;padding:8px 0 0;border-top:1px solid var(--border);}
+.cm-expiry-editor label,.cm-expiry-result{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--text-dim);min-width:0;}
+.cm-editor-panel .cm-expiry-editor input,.cm-expiry-result-box{height:30px;min-height:30px;width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:6px;background:var(--surface2);color:var(--text-dim);padding:0 8px;font:inherit;font-size:12px;flex:none;}
+.cm-expiry-result-box{display:flex;align-items:center;gap:4px;padding-right:2px;height:auto;}
+.cm-expiry-editor output{flex:1;min-width:0;overflow-wrap:anywhere;padding:4px 0;}
+.cm-editor-panel .cm-expiry-editor .cm-expiry-clear{width:26px;height:26px;background:transparent;color:var(--text-dim);border:0;}
+.cm-editor-panel .cm-expiry-editor .cm-expiry-clear:disabled{opacity:.4;cursor:default}
+.cm-expiry-editor input{color-scheme:dark}html[data-theme=light] .cm-expiry-editor input{color-scheme:light}html[data-theme=system] .cm-expiry-editor input{color-scheme:light dark}
+.cm-editor-panel .cm-expiry-editor input[type=number]{appearance:textfield;-moz-appearance:textfield}
+.cm-expiry-editor input[type=number]::-webkit-inner-spin-button,.cm-expiry-editor input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.cm-expiry-editor[data-state=yellow] output{color:#FACC15}.cm-expiry-editor[data-state=orange] output{color:#F97316}.cm-expiry-editor[data-state=red] output{color:#EF4444}.cm-expiry-editor[data-state=expired] output{color:#DC2626}
+html[data-theme=light] .cm-expiry-editor[data-state=yellow] output{color:#946200}html[data-theme=light] .cm-expiry-editor[data-state=orange] output{color:#C2410C}html[data-theme=light] .cm-expiry-editor[data-state=red] output{color:#DC2626}html[data-theme=light] .cm-expiry-editor[data-state=expired] output{color:#B91C1C}
+.item-group li.card-expiry-empty .copy-wrapper{opacity:.55;cursor:default}
+/* Recovery editor: include padding and borders in its flex width. */
+.cm-recovery-editor{box-sizing:border-box;width:100%;max-width:100%;grid-template-columns:minmax(0,1fr)}
+.cm-recovery-toolbar{min-width:0;flex-wrap:wrap}.cm-recovery-toolbar strong{min-width:0}
+.cm-recovery-list,.cm-recovery-line{min-width:0;max-width:100%}.cm-recovery-line span{flex:none}.cm-recovery-line input{flex:1 1 0;width:0;box-sizing:border-box}.cm-recovery-editor textarea{min-width:0;max-width:100%}
+
+/* 8.2.73 expiry palette; preserve original key artwork and button geometry. */
+.item-group li.card-expiry-host{--expiry-normal:#9CA3AF;--expiry-alert:#E5E7EB;--expiry-yellow:#FACC15;--expiry-orange:#F97316;--expiry-red:#EF4444;--expiry-expired:#DC2626;--expiry-cutout:var(--surface2)}
+html[data-theme=light] .item-group li.card-expiry-host{--expiry-normal:#6B7280;--expiry-alert:#374151;--expiry-yellow:#EAB308;--expiry-orange:#EA580C;--expiry-red:#DC2626;--expiry-expired:#B91C1C}
+@media(prefers-color-scheme:light){html[data-theme=system] .item-group li.card-expiry-host{--expiry-normal:#6B7280;--expiry-alert:#374151;--expiry-yellow:#EAB308;--expiry-orange:#EA580C;--expiry-red:#DC2626;--expiry-expired:#B91C1C}}
+.item-group li.card-expiry-host:hover{--expiry-cutout:var(--surface3)}
+.item-group li.card-expiry-host [data-icon=key]{color:var(--expiry-alert)!important}
+.item-group li.card-expiry-host[data-expiry-state=green] [data-icon=key]{color:var(--expiry-normal)!important}
+.item-group li.card-expiry-host .card-expiry-mark{box-shadow:0 0 0 1.5px var(--expiry-cutout)}
+.card-expiry-mark.yellow{background:var(--expiry-yellow);color:#111827}
+.card-expiry-mark.orange{background:var(--expiry-orange);color:#fff}
+.card-expiry-mark.red{background:var(--expiry-red);color:#fff}
+.card-expiry-mark.expired{background:var(--expiry-expired);color:#fff}
+
+/* 8.2.76: recovery editor only */
+.cm-editor-panel .cm-item-row.cm-recovery-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;box-sizing:border-box;min-width:0;}
+.cm-recovery-row > .cm-item-kind{grid-column:1;grid-row:1;justify-self:start;}
+.cm-recovery-row > .cm-btn-danger{grid-column:3;grid-row:1;}
+.cm-editor-panel .cm-recovery-row > .cm-btn-danger:not(:disabled){background:transparent;color:var(--text);border:1px solid var(--border);}
+.cm-recovery-row > .cm-recovery-editor{display:contents;}
+.cm-recovery-row > .cm-recovery-editor[hidden]{display:none!important;}
+.cm-recovery-toolbar{grid-column:2;grid-row:1;justify-content:flex-end;flex-wrap:nowrap;}
+.cm-recovery-list,.cm-recovery-editor textarea,.cm-recovery-add,.cm-recovery-hint{grid-column:1/-1;}
+.cm-recovery-switch{display:flex;position:relative;isolation:isolate;border:1px solid var(--border);border-radius:6px;overflow:hidden;flex:none;}
+.cm-recovery-switch > span{position:absolute;inset:0 auto 0 0;width:50%;background:#2861ce;transition:transform .24s cubic-bezier(.25,.8,.25,1);pointer-events:none;z-index:0;transform:translateX(0);}
+.cm-recovery-switch[data-mode-current=bulk] > span{transform:translateX(100%);}
+.cm-editor-panel .cm-recovery-editor .cm-recovery-switch button{position:relative;z-index:1;flex:0 0 64px;width:64px;height:28px;padding:0;border:0!important;border-radius:0;background:transparent!important;white-space:nowrap;color:var(--text);}
+.cm-editor-panel .cm-recovery-editor .cm-recovery-switch button[aria-current=true]{color:white!important;}
+.cm-editor-panel .cm-recovery-editor :is(.cm-eye-btn,.cm-copy-item,.cm-btn-danger,.cm-recovery-copy-all){width:30px;height:30px;padding:0;flex:none;box-sizing:border-box;}
+.cm-editor-panel .cm-recovery-editor .cm-btn-danger{background:color-mix(in srgb,var(--danger) 65%,#000);color:white;border-color:transparent;}
+.cm-editor-panel .cm-recovery-editor .cm-btn-danger:hover{background:var(--danger);}
+.cm-recovery-editor .cm-recovery-copy-all svg{width:15px;height:15px;}
+.cm-editor-panel .cm-recovery-line input{height:30px;min-width:0;width:0;flex:1 1 0;box-sizing:border-box;}
+.cm-editor-panel .cm-recovery-editor .cm-recovery-add{width:100%;height:32px;}
+
+
+/* 8.2.77: reserve the batch-copy slot so the switch does not jump during its slide. */
+.cm-editor-panel .cm-recovery-toolbar > .cm-recovery-copy-all[hidden]{display:inline-flex!important;visibility:hidden;pointer-events:none;}
+
+/* 8.2.78: dedicated sliding indicator, independent of button states. */
+.cm-editor-panel .cm-recovery-switch > span{display:block!important;visibility:visible!important;opacity:1!important;transition:transform 240ms cubic-bezier(.25,.8,.25,1)!important;will-change:transform;}
+
+/* 8.2.79: restore the outer item frame; keep the inner editor borderless. */
+.cm-editor-panel .cm-item-row.cm-recovery-row{border:1px solid var(--border);border-radius:6px;padding:8px;margin:4px 0;max-width:100%;grid-template-columns:minmax(0,1fr) auto auto;}
+.cm-recovery-list{grid-template-columns:minmax(0,1fr);}
+.cm-recovery-line{width:100%;box-sizing:border-box;}
+.cm-editor-panel .cm-recovery-editor .cm-recovery-switch button{background:transparent!important;color:var(--text)!important;}
+.cm-editor-panel .cm-recovery-editor .cm-recovery-switch button[aria-current=true]{color:#fff!important;}
+.cm-editor-panel .cm-recovery-switch > span{background:var(--accent);border-radius:0!important;}
+/* 8.2.80: only the outer switch clips rounded corners. */
+.cm-editor-panel .cm-recovery-editor .cm-recovery-switch > button{border-radius:0!important;box-shadow:none!important;background:transparent!important;}
