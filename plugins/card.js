@@ -96,6 +96,14 @@ registerPlugin('card', {
     }
 
     var data = loadData();
+    const defaultEnvs = [{name:'PIC',color:'#f3c920'},{name:'UAT',color:'#ff8400'},{name:'PROD',color:'#fff143'},{name:'LOCAL',color:'#f8b0ff'}];
+    let envs;
+    try { envs = JSON.parse(localStorage.getItem('card_environments')); } catch (_) {}
+    if (!Array.isArray(envs)) envs = defaultEnvs.map(e=>({...e}));
+    function ensureEnv(name) { if(name && !envs.some(e=>e.name===name)) envs.push({name,color:'#60a5fa'}); }
+    data.forEach(c=>ensureEnv(c.type));
+    function envColor(name) { return envs.find(e=>e.name===name)?.color || '#60a5fa'; }
+
 
     function loadOrder() {
       try {
@@ -1066,6 +1074,7 @@ registerPlugin('card', {
       const typeDiv = document.createElement("div");
       typeDiv.dataset.type = block.type;
       typeDiv.textContent = block.type;
+      typeDiv.style.setProperty("--cm-env-color", SiteColorPicker.cssColor(envColor(block.type)));
 
       left.appendChild(iconDiv);
       left.appendChild(titleDiv);
@@ -1081,7 +1090,7 @@ registerPlugin('card', {
         ul.classList.add("item-group");
 
         itemGroup.item.forEach((it, itemIndex) => {
-          if (it._hidden) return;
+          if (it._hidden && !it.recovery) return;
           const skipItem = typeof window.totpSkipItem === 'function' && window.totpSkipItem(it);
           if (skipItem || (preview && it.totp)) return;
           const li = document.createElement("li");
@@ -1499,18 +1508,17 @@ registerPlugin('card', {
           <div class="app-dialog-body cm-workspace">
             <aside class="cm-sidebar">
               <div class="cm-sidebar-tools">
-                <button type="button" class="cm-btn" id="cmSortGroups">排序群組</button>
-                <button type="button" class="cm-btn" id="cmAddGroup">＋ 新增群組</button>
+                <div class="cm-group-search-wrap">${resolveIcon('search',null,16)}<input type="text" id="cmGroupSearch" placeholder="搜尋群組…" aria-label="搜尋群組" autocomplete="off" spellcheck="false"><button type="button" class="cm-group-search-clear" aria-label="清除搜尋" hidden>${resolveIcon('cancel',null,16)}</button></div><button type="button" class="cm-btn cm-icon-only" id="cmSortGroups" data-tooltip="排序群組" aria-label="排序群組">${resolveIcon('sort',null,16)}</button>
+                <button type="button" class="cm-btn cm-icon-only" id="cmAddGroup" data-tooltip="新增群組" aria-label="新增群組">${resolveIcon('add',null,16)}</button>
               </div>
-              <input type="search" id="cmGroupSearch" placeholder="搜尋群組…" aria-label="搜尋群組">
               <nav id="cmGroupNav" aria-label="卡片資料與群組"></nav>
             </aside>
             <div class="cm-editor-panel">
-            <div id="cmBasic">
+            <div id="cmBasic"><div class="cm-basic-heading">${resolveIcon('card',null,18)}<span>卡片基本資料</span></div>
             <div class="cm-field" data-basic-field="icon">
-              <label>圖示</label>
+              <label>${resolveIcon('img',null,16)}圖示</label>
               <div class="cm-icon-options">
-                <div class="cm-icon-tile">
+                <div class="cm-icon-tile"><button type="button" class="cm-icon-clear" data-tooltip="移除自訂圖示" aria-label="移除自訂圖示" hidden>×</button>
                   <span id="cmIconFallback" class="cm-icon-fallback" aria-hidden="true" data-svgicon="card"></span>
                   <img id="cmIconPreview" class="cm-icon-preview" alt="卡片圖示">
                 </div>
@@ -1520,17 +1528,12 @@ registerPlugin('card', {
             </div>
             <div class="cm-basic-fields">
               <div class="cm-field" data-basic-field="title">
-                <label for="cmTitle">卡片名稱</label>
+                <label for="cmTitle">${resolveIcon('bookmarkTitle',null,16)}卡片名稱 <span class="cm-required">*</span></label>
                 <input id="cmTitle" type="text" placeholder="卡片名稱">
               </div>
               <fieldset class="cm-environments" data-basic-field="environment">
-                <legend>環境</legend>
-                <div class="cm-environment-options">
-                  <label><input type="radio" name="cmEnvironment" value="PIC" checked><span data-type="PIC">PIC</span></label>
-                  <label><input type="radio" name="cmEnvironment" value="UAT"><span data-type="UAT">UAT</span></label>
-                  <label><input type="radio" name="cmEnvironment" value="PROD"><span data-type="PROD">PROD</span></label>
-                  <label><input type="radio" name="cmEnvironment" value="LOCAL"><span data-type="LOCAL">LOCAL</span></label>
-                </div>
+                <legend><svg class="cm-layer-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>部署環境</legend><div class="cm-env-settings-tools"><button type="button" class="cm-btn cm-icon-only cm-env-gear" data-tooltip="部署環境設定" aria-label="部署環境設定">${resolveIcon('setting',null,16)}</button></div>
+                <div class="cm-environment-options"></div>
               </fieldset>
             </div>
 
@@ -1639,7 +1642,34 @@ registerPlugin('card', {
     const iconPreview= document.getElementById('cmIconPreview');
     const pasteArea  = document.getElementById('cmPasteArea');
     const iconFileIn = document.getElementById('cmIconFile');
-    const environmentInputs = Array.from(modalBg.querySelectorAll('input[name="cmEnvironment"]'));
+    let environmentInputs = [];
+    const envOptions = modalBg.querySelector('.cm-environment-options');
+    modalBg.querySelector('.cm-env-gear').onclick=()=>{window.SiteTooltip?.hide?.();window.plugins['card-setting'].open('env',false);};
+    function renderEnvs(selected) {
+      envOptions.replaceChildren();
+      modalBg.querySelector('.cm-env-settings-tools .cm-env-shortcut')?.remove();
+      const add=document.createElement('button');add.type='button';add.className='cm-btn cm-icon-only cm-env-shortcut';add.dataset.tooltip='新增部署環境';add.setAttribute('aria-label','新增部署環境');add.innerHTML=resolveIcon('add',null,16);add.onclick=()=>{window.SiteTooltip?.hide?.();window.plugins['card-setting'].open('env',true);};modalBg.querySelector('.cm-env-settings-tools').prepend(add);
+      for(const e of [{name:"",color:"#888888"},...envs]) {
+        const label=document.createElement('label'), input=document.createElement('input'), span=document.createElement('span');
+        input.type='radio'; input.name='cmEnvironment'; input.value=e.name; input.checked=e.name===selected;
+        span.dataset.type=e.name; span.textContent=e.name || "未設定"; span.style.setProperty('--cm-env-color',SiteColorPicker.cssColor(e.color));
+        label.append(input,span); envOptions.append(label); input.addEventListener('change',cardMark);
+      }
+      environmentInputs=Array.from(envOptions.querySelectorAll('input'));
+      if(!environmentInputs.some(e=>e.checked)) environmentInputs[0].checked=true;
+    }
+    self.getDeploymentEnvs = () => { data.forEach(c=>ensureEnv(c.type)); return envs.map(e=>({...e, original:e.name, count:data.filter(c=>c.type===e.name).length})); };
+    self.applyDeploymentEnvs = rows => {
+      const mapping = new Map(rows.filter(e=>e.original!=null).map(e=>[e.original,e.name]));
+      const selected=environmentInputs.find(e=>e.checked)?.value||'';
+      data.forEach(c=>{if(c.type)c.type=mapping.get(c.type)||'';});
+      envs=rows.map(({name,color})=>({name,color}));
+      localStorage.setItem('card_environments',JSON.stringify(envs));
+      saveData(); renderGrid(false);
+      if(modalBg.open){renderEnvs(mapping.get(selected)||'');cardMark();}
+    };
+    self.sortDeploymentEnvs = (list, done) => openSortPopup(list,'.cm-env-row',r=>({val:r._env.name,type:''}),'排序項目',done,true);
+    renderEnvs('PIC');
     const titleInput = document.getElementById('cmTitle');
     const groupsDiv  = document.getElementById('cmGroups');
     const addGroupBtn= document.getElementById('cmAddGroup');
@@ -1776,11 +1806,15 @@ registerPlugin('card', {
       const query = groupSearch.value.trim().toLocaleLowerCase();
       let beforeEditor = editorPanel.parentElement === groupNav;
       let entryCount = 0;
+      groupSearch.parentElement.querySelector('.cm-group-search-clear').hidden = !groupSearch.value;
 
       function addEntry(label, group, count) {
         const button = document.createElement('button');
         button.type = 'button';
-        button.textContent = label;
+        const glyph=document.createElement('span');glyph.className='cm-nav-glyph';glyph.innerHTML=group?'<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M5 3.5H14M5 8.5H14M5 13.5H14M2 3.5H3M2 8.5H3M2 13.5H3"/></svg>':resolveIcon('card',null,16);
+        if(!group && iconValue){const img=document.createElement('img');img.src=iconValue.startsWith('data:')?iconValue:resolveIconSrc(iconValue);img.alt='';img.onerror=()=>{glyph.innerHTML=resolveIcon('card',null,16);};glyph.replaceChildren(img);}
+        const name=document.createElement('span');name.className='cm-nav-label';name.textContent=label;
+        if(group && query){const folded=label.toLocaleLowerCase();let pos=0, hit;name.replaceChildren();while((hit=folded.indexOf(query,pos))!==-1){name.append(document.createTextNode(label.slice(pos,hit)));const mark=document.createElement('mark');mark.className='cm-search-match';mark.textContent=label.slice(hit,hit+query.length);name.append(mark);pos=hit+query.length;}name.append(document.createTextNode(label.slice(pos)));}button.append(glyph,name);
         if (group?.classList.contains('cm-group-deleted')) {
           button.classList.add('cm-group-nav-deleted');
           button.setAttribute('aria-label', label + '，待刪除');
@@ -1804,23 +1838,25 @@ registerPlugin('card', {
         entryCount++;
       }
 
-      addEntry('卡片基本資料', null);
+      addEntry(titleInput.value.trim() || '未命名卡片', null);
       Array.from(groupsDiv.children).forEach(group => {
         group.hidden = group !== activeGroup;
         const name = group.querySelector('.cm-group-name').value.trim() || '未命名群組';
-        if (group === activeGroup || name.toLocaleLowerCase().includes(query)) {
+        if (name.toLocaleLowerCase().includes(query)) {
           addEntry(name, group, group.querySelectorAll('.cm-item-row:not(.cm-item-deleted)').length);
         }
       });
       if (query && entryCount === 1) {
-        const message = document.createElement('small');
-        message.textContent = '找不到符合的群組';
+        const message = document.createElement('div');
+        message.className='cm-search-empty';
+        message.innerHTML='<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5M8 8l5 5m0-5-5 5"/></svg><span>找不到符合的群組</span><small>試試其他關鍵字</small>'; 
         groupNav.appendChild(message);
       }
       placeEditorPanel();
     }
 
     groupSearch.addEventListener('input', refreshGroupNav);
+    groupSearch.parentElement.querySelector('.cm-group-search-clear').addEventListener('click', () => { groupSearch.value = ''; refreshGroupNav(); groupSearch.focus(); });
 
     const iconFallback = document.getElementById('cmIconFallback');
     iconPreview.addEventListener('error', () => {
@@ -1832,6 +1868,7 @@ registerPlugin('card', {
 
     function updateIconPreview() {
       iconFallback.hidden = Boolean(iconValue);
+      modalBg.querySelector('.cm-icon-clear').hidden=!iconValue;
       if (!iconValue) {
         iconPreview.style.display = 'none';
         return;
@@ -1840,6 +1877,7 @@ registerPlugin('card', {
       iconPreview.style.display = 'block';
     }
 
+    modalBg.querySelector('.cm-icon-clear').onclick=()=>{iconValue='';iconFileIn.value='';pasteArea.textContent='Ctrl+V 貼上圖片，或點擊選擇檔案';updateIconPreview();cardMark();refreshGroupNav();};
     function compressImage(dataUrl, cb) {
       var img = new Image();
       img.onload = function() {
@@ -1866,6 +1904,7 @@ registerPlugin('card', {
           pasteArea.textContent = '已貼上自訂圖片';
           updateIconPreview();
           cardMark();
+          refreshGroupNav();
         });
       };
       reader.readAsDataURL(file);
@@ -2003,6 +2042,7 @@ registerPlugin('card', {
         </button>
         <button type="button" class="cm-btn cm-btn-danger" aria-label="刪除項目" title="刪除項目">${removeIcon}</button>`;
 
+      function setTip(button,label){button.removeAttribute('title');button.dataset.tooltip=label;button.setAttribute('aria-label',label);}
       const kindButton = row.querySelector('.cm-item-kind');
       row.dataset.kind = key || 'link';
       row.dataset.cardHidden = String(Boolean(hidden));
@@ -2012,6 +2052,11 @@ registerPlugin('card', {
       }
       const input = row.querySelector('input');
       const eye = row.querySelector('.cm-eye-btn');
+      const recoverySummary = document.createElement('div');
+      recoverySummary.className = 'cm-recovery-summary';
+      recoverySummary.hidden = true;
+      recoverySummary.innerHTML = resolveIcon('bookLock') + '<span class="cm-recovery-count"></span>';
+      input.after(recoverySummary);
       const originalRecovery = key === 'recovery' ? SiteFlipbook.parse(value) : [];
       if (value) input.value = key === 'recovery' ? originalRecovery.map(x => x.code).join('\n') : value;
       row.readRecovery = () => {
@@ -2033,25 +2078,24 @@ registerPlugin('card', {
       const editor = document.createElement('div');
       editor.className = 'cm-recovery-editor';
       editor.hidden = true;
-      editor.innerHTML = `<div class="cm-recovery-toolbar"><div class="cm-recovery-switch" data-mode-current="list"><span aria-hidden="true"></span><button type="button" data-mode="list">逐筆編輯</button><button type="button" data-mode="bulk">批次編輯</button></div><button type="button" class="cm-btn cm-recovery-copy-all" title="整批複製" aria-label="整批複製" hidden></button></div><div class="cm-recovery-list"></div><textarea rows="6" placeholder="每行一筆備援碼" aria-label="批次編輯備援碼"></textarea><button type="button" class="cm-recovery-add">＋ 新增一筆</button><small class="cm-recovery-hint"></small>`;
+      editor.innerHTML = `<div class="cm-recovery-toolbar"><span class="cm-recovery-total"></span><div class="cm-recovery-switch" data-mode-current="list"><span aria-hidden="true"></span><button type="button" data-mode="list">逐筆編輯</button><button type="button" data-mode="bulk">批次編輯</button></div></div><div class="cm-recovery-list"></div><textarea rows="9" placeholder="每行一筆備援碼" aria-label="批次編輯備援碼"></textarea><button type="button" class="cm-recovery-add" aria-label="新增一筆" data-tooltip="新增一筆">＋</button><small class="cm-recovery-hint"></small>`;
       row.append(editor);
       const list = editor.querySelector('.cm-recovery-list'), bulk = editor.querySelector('textarea'), add = editor.querySelector('.cm-recovery-add'), hint = editor.querySelector('small');
       let mode = 'list', lines = input.value.split('\n');
+      let recoveryVisible = [];
+      function updateRecoveryCount(){const codes=lines.map(x=>x.trim()).filter(Boolean);editor.querySelector('.cm-recovery-total').textContent=codes.length;hint.textContent=new Set(codes).size!==codes.length?'有重複備援碼':'';hint.hidden=!hint.textContent;}
       const copyIcon = row.querySelector('.cm-copy-item').innerHTML;
-      const bulkCopy = editor.querySelector('.cm-recovery-copy-all');
-      bulkCopy.innerHTML = copyIcon;
       async function copyRecovery(text) {
         if (!text) return;
         try { await navigator.clipboard.writeText(text); showToast('已複製備援碼'); }
         catch (_) { showToast('無法複製備援碼'); }
       }
-      bulkCopy.onclick = () => copyRecovery(lines.map(x=>x.trim()).filter(Boolean).join('\n'));
       const recoverySwitch = editor.querySelector('.cm-recovery-switch');
       function syncRecovery() {
-        input.value = lines.join('\n');
-        // Text inputs strip newlines; retain the canonical multiline draft separately.
+        // Keep the canonical multiline draft separate from the single-code input.
         const nonempty = lines.map(x=>x.trim()).filter(Boolean);
-        hint.textContent = `共 ${nonempty.length} 筆` + (new Set(nonempty).size !== nonempty.length ? ' · 有重複備援碼' : '');
+        refreshRecoverySummary();
+        updateRecoveryCount();
         cardMark();
       }
       const oldReadRecovery = row.readRecovery;
@@ -2068,23 +2112,24 @@ registerPlugin('card', {
       if(key==='recovery') lines=originalRecovery.map(x=>x.code);
       function drawRecovery() {
         list.hidden=mode!=='list'; bulk.hidden=mode!=='bulk'; add.hidden=mode!=='list';
-        bulkCopy.hidden=mode!=='bulk'; recoverySwitch.dataset.modeCurrent=mode;
+        recoverySwitch.dataset.modeCurrent=mode;
         editor.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.mode===mode)));
         bulk.value=lines.join('\n'); list.replaceChildren();
+        recoveryVisible=lines.map((_,i)=>recoveryVisible[i] ?? !row.classList.contains('cm-item-hidden'));
         lines.forEach((code,i)=>{
           const line=document.createElement('div'); line.className='cm-recovery-line';
           const number=document.createElement('span'); number.textContent=i+1;
-          const field=document.createElement('input'); field.type=row.classList.contains('cm-item-hidden')?'password':'text'; field.value=code; field.placeholder='輸入備援碼';
+          const field=document.createElement('input'); field.type=(recoveryVisible[i] ?? !row.classList.contains('cm-item-hidden'))?'text':'password'; field.value=code; field.placeholder='輸入備援碼';
           field.oninput=()=>{lines[i]=field.value;syncRecovery();};
           const reveal=document.createElement('button'); reveal.type='button'; reveal.className='cm-btn cm-eye-btn';
-          function drawReveal(){const masked=field.type==='password'; reveal.innerHTML=`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>${masked?'<path d="m3 3 18 18"/>':''}</svg>`; reveal.title=masked?'顯示備援碼':'隱藏備援碼'; reveal.setAttribute('aria-label',reveal.title);}
-          reveal.onclick=()=>{field.type=field.type==='password'?'text':'password';drawReveal();}; drawReveal();
-          const cp=document.createElement('button'); cp.type='button'; cp.className='cm-btn cm-copy-item'; cp.innerHTML=copyIcon; cp.title='複製備援碼'; cp.setAttribute('aria-label',cp.title); cp.onclick=()=>copyRecovery(field.value);
-          const del=document.createElement('button');del.type='button';del.className='cm-btn cm-btn-danger';del.innerHTML=removeIcon;del.title='刪除備援碼';del.setAttribute('aria-label',del.title);del.onclick=()=>{lines.splice(i,1);drawRecovery();syncRecovery();};
+          function drawReveal(){const masked=field.type==='password'; reveal.innerHTML=`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>${masked?'<path d="m3 3 18 18"/>':''}</svg>`; setTip(reveal,masked?'顯示備援碼':'隱藏備援碼');}
+          reveal.onclick=()=>{field.type=field.type==='password'?'text':'password';recoveryVisible[i]=field.type==='text'; const any=[...list.querySelectorAll('input')].some(f=>f.type==='text');row.classList.toggle('cm-item-hidden',!any);updateEye(false);drawReveal();}; drawReveal();
+          const cp=document.createElement('button'); cp.type='button'; cp.className='cm-btn cm-copy-item'; cp.innerHTML=copyIcon; setTip(cp,'複製備援碼'); cp.onclick=()=>copyRecovery(field.value);
+          const del=document.createElement('button');del.type='button';del.className='cm-btn cm-btn-danger';del.innerHTML=removeIcon;setTip(del,'刪除備援碼');del.onclick=()=>{lines.splice(i,1);recoveryVisible.splice(i,1);drawRecovery();if(mode==='list'&&lines.length>1){row.classList.toggle('cm-item-hidden',![...list.querySelectorAll('input')].some(f=>f.type==='text'));updateEye(false);}syncRecovery();};
           line.append(number,field,reveal,cp,del);list.append(line);
         });
         bulk.style.webkitTextSecurity=row.classList.contains('cm-item-hidden')?'disc':'none';
-        const nonempty=lines.map(x=>x.trim()).filter(Boolean);hint.textContent=`共 ${nonempty.length} 筆`+(new Set(nonempty).size!==nonempty.length?' · 有重複備援碼':'');
+        const nonempty=lines.map(x=>x.trim()).filter(Boolean);updateRecoveryCount();
       }
       editor.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
         const next=b.dataset.mode;
@@ -2093,6 +2138,7 @@ registerPlugin('card', {
         const indicator=recoverySwitch.firstElementChild;
         indicator.getBoundingClientRect();
         mode=next;
+        if(mode==='bulk') recoveryVisible=lines.map(()=>!row.classList.contains('cm-item-hidden'));
         recoverySwitch.dataset.modeCurrent=mode;
         // Keep the switch mounted; only refresh the editor content.
         drawRecovery();
@@ -2132,17 +2178,20 @@ registerPlugin('card', {
       row.append(motion);
       let effect = metadata._totpEffect === 'flip' ? 'flip' : 'slide';
       let direction = metadata._totpDirection === 'up' ? 'up' : 'down';
-      let speed = metadata._totpSpeed == null ? 450 : Number(metadata._totpSpeed)>=50 ? Math.min(1500,Number(metadata._totpSpeed)) : Math.round(1300*Math.pow(.72,(Number(metadata._totpSpeed)||5)-1)/10)*10;
-      let stagger=Math.max(0,Math.min(1500,Number(metadata._totpStagger??100)||0));
+      let speed = metadata._totpSpeed == null ? 480 : Number(metadata._totpSpeed)>=50 ? Math.min(1500,Number(metadata._totpSpeed)) : Math.round(1300*Math.pow(.72,(Number(metadata._totpSpeed)||5)-1)/10)*10;
+      let stagger=Math.max(0,Math.min(1500,Number(metadata._totpStagger??150)||0));
+      let extra=metadata._totpExtra===true;
+      const curves={single:window.SiteTotpCurve?.normalize(metadata._totpCurves?.single)||[69,10,100,22,75],extra:window.SiteTotpCurve?.normalize(metadata._totpCurves?.extra,true)||[18,9,100,10,85]};
       let settingsOpen = false; let advancedOpen=false;
       const gear = document.createElement('button'); gear.type='button'; gear.className='cm-btn cm-totp-gear'; gear.title='更多設定'; gear.setAttribute('aria-label',gear.title); gear.innerHTML='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/></svg>'; eye.before(gear);
-      motion.insertAdjacentHTML('beforeend', '<div class="cm-totp-option cm-totp-speed"><span>單次翻牌時間</span><span>快</span><input type="range" min="50" max="1500" step="10" aria-label="單次翻牌時間"><span>慢</span><output></output></div><div class="cm-totp-demo" hidden><div class="cm-totp-demo-board"></div><button type="button" class="cm-btn cm-totp-replay" data-tooltip="重播動畫" aria-label="重播動畫"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l12 7-12 7z"/></svg></button></div>');
+      motion.insertAdjacentHTML('beforeend', '<div class="cm-totp-option cm-totp-speed"><span>基準翻牌時間</span><span>快</span><input type="range" min="50" max="1500" step="10" aria-label="基準翻牌時間"><span>慢</span><output></output></div><div class="cm-totp-demo" hidden><div class="cm-totp-demo-board"></div><button type="button" class="cm-btn cm-totp-replay" data-tooltip="重播動畫" aria-label="重播動畫"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l12 7-12 7z"/></svg></button></div>');
+      motion.querySelector('.cm-totp-direction').insertAdjacentHTML('afterend','<div class="cm-totp-option cm-totp-extra"><span>額外翻轉一輪</span><div class="site-switch" role="group" aria-label="額外翻轉一輪"><button type="button" data-value="off"><span>關閉</span></button><button type="button" data-value="on"><span>開啟</span></button></div></div>');
       const range=motion.querySelector('input'); range.value=speed;
       const speedRow=motion.querySelector('.cm-totp-speed');motion.append(speedRow);
       motion.insertAdjacentHTML('beforeend','<div class="cm-totp-option cm-totp-speed cm-totp-stagger"><span>翻牌錯開時間</span><input type="range" min="0" max="1500" step="5" aria-label="翻牌錯開時間"><output></output></div>');
       const staggerRow=motion.querySelector('.cm-totp-stagger'), staggerRange=staggerRow.querySelector('input');staggerRange.value=stagger;staggerRange.oninput=()=>{stagger=Number(staggerRange.value);staggerRow.querySelector('output').textContent=stagger+' ms';cardMark();};staggerRange.onchange=()=>playDemo();
       const demo=motion.querySelector('.cm-totp-demo');
-      const playDemo=()=>window.totpPreviewMotion?.(demo.querySelector(".cm-totp-demo-board"),direction,speed,effect,stagger);
+      const playDemo=()=>window.totpPreviewMotion?.(demo.querySelector(".cm-totp-demo-board"),direction,speed,effect,stagger,extra,curves);
       range.oninput=()=>{speed=Number(range.value);motion.querySelector('output').textContent=speed+' ms';cardMark();};
       const resetIcon='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 3 6.7M3 4v8h8"/></svg>';
       function addTimeReset(container, field, value, label){
@@ -2150,14 +2199,46 @@ registerPlugin('card', {
         const sync=()=>{btn.disabled=Number(field.value)===value;};
         field.addEventListener('input',sync);btn.onclick=()=>{field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));};sync();
       }
-      addTimeReset(speedRow,range,450,'恢復預設單次翻牌時間 450 ms');
-      addTimeReset(staggerRow,staggerRange,100,'恢復預設翻牌錯開時間 100 ms');
+      addTimeReset(speedRow,range,480,'恢復預設基準翻牌時間 480 ms');
+      addTimeReset(staggerRow,staggerRange,150,'恢復預設翻牌錯開時間 150 ms');
+      const loopIcon=n=>`<svg width="24" height="24" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M25 11 A10 10 0 1 0 26 19 M25 4 V11 H18"/><path d="${n===0?'M13 12h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2Z':'M13 14l3-2v8m-3 0h6'}"/></svg>`;
+      const curveGear=gear.cloneNode(true);curveGear.removeAttribute('title');curveGear.className='cm-btn cm-totp-time-reset';curveGear.dataset.tooltip='翻牌速度曲線';curveGear.setAttribute('aria-label','翻牌速度曲線');speedRow.append(curveGear);
+      curveGear.onclick=()=>{
+        if(curveGear.getAttribute('aria-pressed')==='true'){document.querySelector('.site-picker-dialog')?.close();return;}
+        const api=window.SiteTotpCurve;if(!api||!window.SitePicker)return;
+        window.SitePicker.panel(curveGear,'翻牌速度曲線','<svg viewBox="0 0 24 24"><path d="M2 3v18h20M4 5l5 12h7l5-12"/></svg>',(body,panel)=>{
+          panel.classList.add('cm-curve-picker');let mode=extra?'extra':'single';let count=extra?19:9;
+          const draft={single:[...curves.single],extra:[...curves.extra]};
+          body.innerHTML=`<div class="site-switch cm-curve-mode" role="group"><button type="button" data-value="single" data-tooltip="單趟" aria-label="單趟"><span>${loopIcon(0)}</span></button><button type="button" data-value="extra" data-tooltip="額外翻轉一輪" aria-label="額外翻轉一輪"><span>${loopIcon(1)}</span></button></div><svg class="cm-curve-graph" viewBox="0 0 340 150" aria-label="翻牌相對速度設定（0% 為基準速度）"></svg><div class="cm-curve-controls"></div><div class="cm-curve-bars"></div><div class="cm-curve-summary"><label>測試張數 <select></select></label><output></output><button type="button" data-play aria-label="播放" data-tooltip="播放">▶</button><button type="button" data-reset aria-label="重設曲線" data-tooltip="重設曲線">${resetIcon}</button></div><div class="cm-totp-demo-board cm-curve-preview"></div>`;
+          const graph=body.querySelector('.cm-curve-graph'), controls=body.querySelector('.cm-curve-controls'), select=body.querySelector('select');
+          const labels=['起始速度','最高速度','結束速度','加速完成位置','開始減速位置'];
+          controls.innerHTML=labels.map((l,i)=>`<label>${l}<input type="range" min="5" max="100" step="1" data-i="${i}"><output></output></label>`).join('');
+          function options(){select.innerHTML=Array.from({length:mode==='extra'?10:9},(_,i)=>`<option>${i+(mode==='extra'?10:1)}</option>`).join('');select.value=count;}
+          const toSpeed=t=>100- t; const toTime=v=>100-v;
+          function draw(){const p=draft[mode],vals=api.durations(speed,count,mode==='extra',draft);controls.querySelectorAll('input').forEach((el,i)=>{el.min=i<3?0:i===4?p[3]+5:5;el.max=i<3?95:i===3?p[4]-5:95;el.value=i<3?toSpeed(p[i]):p[i];el.nextElementSibling.textContent=el.value+'%';});
+            graph.innerHTML=[0,25,50,75,100].map(y=>`<path d="M32 ${125-y}H325" stroke="currentColor" opacity=".15" stroke-dasharray="3 4"/><text x="27" y="${129-y}" text-anchor="end">${y}%</text>`).join('')+`<polyline fill="none" stroke="var(--accent)" stroke-width="2.5" points="${Array.from({length:101},(_,i)=>`${32+i*2.93},${125-toSpeed(api.ratio(i,p))}`).join(' ')}"/>`+[[0,p[0]],[p[3],p[1]],[p[4],p[1]],[100,p[2]]].map(([x,y],i)=>`<circle data-point="${i}" cx="${32+x*2.93}" cy="${125-toSpeed(y)}" r="6" fill="var(--accent)"/><text x="${32+x*2.93}" y="${114-toSpeed(y)}" text-anchor="middle">${'ABCD'[i]}</text>`).join('');
+            body.querySelector('.cm-curve-bars').innerHTML=vals.map(v=>`<div title="${v} ms"><i style="height:${Math.max(2,v/speed*48)}px"></i><small>${v}</small></div>`).join('');body.querySelector('.cm-curve-summary output').textContent=vals.reduce((a,b)=>a+b,0)+' ms';body.querySelector('[data-reset]').disabled=JSON.stringify(p)===JSON.stringify(api.normalize(null,mode==='extra'));}
+          controls.oninput=e=>{const i=Number(e.target.dataset.i);if(!Number.isInteger(i))return;draft[mode][i]=i<3?toTime(Number(e.target.value)):Number(e.target.value);draw();};
+          let point=null;graph.onpointerdown=e=>{if(!e.target.hasAttribute('data-point'))return;point=Number(e.target.dataset.point);graph.setPointerCapture(e.pointerId);e.preventDefault();};graph.onpointermove=e=>{if(point===null)return;const r=graph.getBoundingClientRect(),x=Math.round(((e.clientX-r.left)*340/r.width-32)/2.93),y=toTime(Math.max(0,Math.min(95,Math.round(125-(e.clientY-r.top)*150/r.height))));const p=draft[mode];if(point===0)p[0]=y;if(point===3)p[2]=y;if(point===1){p[1]=y;p[3]=Math.max(5,Math.min(p[4]-5,x));}if(point===2){p[1]=y;p[4]=Math.max(p[3]+5,Math.min(95,x));}draw();};graph.onpointerup=graph.onpointercancel=()=>point=null;
+          SiteSwitch.bind(body.querySelector('.site-switch'),mode,v=>{mode=v;count=v==='extra'?19:9;options();draw();});select.onchange=()=>{count=Number(select.value);draw();};body.querySelector('[data-reset]').onclick=()=>{draft[mode]=api.normalize(null,mode==='extra');draw();};body.querySelector('[data-play]').onclick=()=>window.totpPreviewMotion?.(body.querySelector('.cm-curve-preview'),direction,speed,'flip',stagger,mode==='extra',draft);
+          options();draw();return ()=>{curves.single=[...draft.single];curves.extra=[...draft.extra];cardMark();panel.close();};
+        });
+      };
       range.onchange=playDemo; demo.querySelector('button').onclick=playDemo;
-      gear.onclick=()=>{SiteTooltip?.hide();if(row.dataset.kind==='totp'){settingsOpen=!settingsOpen;drawMotion();if(settingsOpen)playDemo();return;}advancedOpen=!advancedOpen;updateAdvanced();};
-      const [effectSwitch, directionSwitch] = motion.querySelectorAll('.site-switch');
+      function alignSettings(){
+        const panel=[editor,expiry,motion].find(p=>!p.hidden);
+        if(!panel||!row.isConnected)return;
+        const g=gear.getBoundingClientRect(),p=panel.getBoundingClientRect();
+        panel.style.setProperty('--cm-pointer-x',`${g.left+g.width/2-p.left}px`);
+      }
+      for(const panel of [editor,expiry,motion])panel.classList.add('cm-settings-panel');
+      const resizeSettings=new ResizeObserver(alignSettings);resizeSettings.observe(row);
+      gear.onclick=()=>{window.SiteTooltip?.hide?.();if(row.dataset.kind==='totp'){settingsOpen=!settingsOpen;drawMotion();if(settingsOpen)playDemo();alignSettings();return;}advancedOpen=!advancedOpen;if(!advancedOpen&&row.dataset.kind==='recovery'&&lines.filter(x=>x.trim()).length>1){row.classList.add('cm-item-hidden');updateEye();}updateAdvanced();alignSettings();};
+      const [effectSwitch, directionSwitch, extraSwitch] = motion.querySelectorAll('.site-switch');
       function drawMotion() {
         effectControl.setValue(effect);
         directionControl.setValue(direction);
+        extraControl.setValue(extra?'on':'off'); motion.querySelector('.cm-totp-extra').hidden=effect!=='flip';
         motion.querySelector('.cm-totp-direction').hidden = effect !== 'flip';
         motion.querySelector('.cm-totp-speed').hidden = effect !== 'flip'; staggerRow.hidden=effect!=='flip';staggerRow.querySelector('output').textContent=stagger+' ms'; demo.hidden=false; motion.querySelector('output').textContent=speed+' ms';
         motion.hidden = row.dataset.kind !== 'totp' || !settingsOpen; gear.setAttribute('aria-expanded',String(settingsOpen));
@@ -2168,11 +2249,12 @@ registerPlugin('card', {
       const directionControl = SiteSwitch.bind(directionSwitch, direction, value => {
         direction = value; drawMotion(); playDemo(); cardMark();
       });
-      row.readTotpMotion = () => ({effect,direction,speed,stagger});
+      const extraControl=SiteSwitch.bind(extraSwitch,extra?'on':'off',value=>{extra=value==='on';drawMotion();playDemo();cardMark();});
+      row.readTotpMotion = () => ({effect,direction,speed,stagger,extra,curves});
       drawMotion();
       const copy = row.querySelector('.cm-copy-item');
       copy.disabled = !input.value;
-      input.addEventListener('input', () => { if(row.dataset.kind==='recovery'&&!advancedOpen){lines=[input.value];}copy.disabled = !input.value; });
+      input.addEventListener('input', () => { if(row.dataset.kind==='recovery'&&!input.hidden){lines=[input.value];if(advancedOpen)drawRecovery();syncRecovery();}copy.disabled = row.dataset.kind==='recovery'?!lines.some(x=>x.trim()):!input.value; });
       copy.addEventListener('click', async () => {
         try {
           await navigator.clipboard.writeText(row.dataset.kind==='recovery'?lines.filter(Boolean).join('\n'):input.value);
@@ -2181,11 +2263,41 @@ registerPlugin('card', {
           showToast('無法複製項目值');
         }
       });
-      function updateAdvanced(){const k=row.dataset.kind;expiry.hidden=k!=='key'||!advancedOpen;editor.hidden=k!=='recovery'||!advancedOpen;row.classList.toggle('cm-recovery-expanded',k==='recovery'&&advancedOpen);gear.setAttribute('aria-expanded',String(k==='totp'?settingsOpen:advancedOpen));if(k==='recovery'){input.hidden=copy.hidden=eye.hidden=advancedOpen;if(advancedOpen)drawRecovery();else input.value=lines.filter(Boolean).join(' · ');copy.disabled=!lines.some(Boolean);}}
+      function refreshRecoverySummary(){
+        if(row.dataset.kind!=='recovery')return;
+        const codes=lines.map(x=>x.trim()).filter(Boolean),multi=codes.length>1;
+        input.hidden=multi;eye.hidden=false;recoverySummary.hidden=!multi;
+        recoverySummary.querySelector('.cm-recovery-count').textContent=`共 ${codes.length} 組備援碼`;
+        if(document.activeElement!==input)input.value=multi?'':codes[0]||'';copy.disabled=!codes.length;setTip(copy,multi?'整批複製備援碼':'複製備援碼');
+        alignSettings();
+      }
+      function updateAdvanced(){
+        const k=row.dataset.kind, recovery=k==='recovery';
+        expiry.hidden=k!=='key'||!advancedOpen;
+        editor.hidden=!recovery||!advancedOpen;
+        
+        gear.setAttribute('aria-expanded',String(k==='totp'?settingsOpen:advancedOpen));
+        recoverySummary.hidden=true;
+        if(recovery){
+          const codes=lines.map(x=>x.trim()).filter(Boolean);
+          const multi=codes.length>1;
+          input.hidden=multi;
+          eye.hidden=false;
+          copy.hidden=false;
+          recoverySummary.hidden=!multi;
+          recoverySummary.querySelector('.cm-recovery-count').textContent=`共 ${codes.length} 組備援碼`;
+          if(!multi)input.value=codes[0]||'';
+          else input.value='';
+          if(advancedOpen)drawRecovery();
+          copy.disabled=!codes.length;
+          setTip(copy,multi?'整批複製備援碼':'複製備援碼');
+        }
+      }
       function updateKind() {
         const current = row.dataset.kind;
         renderTypeChange(kindButton, key, current, false);
-        input.placeholder = current === 'recovery' ? '備援碼，以逗號或空格分隔' : '值';
+        input.placeholder = current === 'recovery' ? '輸入備援碼' : '值';
+        setTip(copy,'複製項目值');
         copy.hidden = false;
         eye.hidden = false;
         row.querySelector(':scope > .cm-btn-danger').innerHTML = current === 'recovery' ? '×' : removeIcon;
@@ -2212,28 +2324,33 @@ registerPlugin('card', {
         });
       });
 
-      function updateEye() {
+      function updateEye(redraw=true) {
         const masked = row.classList.contains('cm-item-hidden');
         input.type = masked ? 'password' : 'text';
-        if(row.dataset.kind === 'recovery') drawRecovery();
+        if(row.dataset.kind === 'recovery' && redraw){recoveryVisible=lines.map(()=>!masked);drawRecovery();}
         eye.innerHTML = `
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>
             ${masked ? '<path d="m3 3 18 18"/>' : ''}
           </svg>`;
         const label = '隱藏項目值';
-        eye.title = masked ? '顯示項目值' : label;
-        eye.setAttribute('aria-label', label);
+        setTip(eye,masked ? '顯示項目值' : label);
         eye.setAttribute('aria-pressed', String(masked));
       }
       updateEye();
       eye.addEventListener('click', () => {
-        row.classList.toggle('cm-item-hidden');
+        const masked = row.classList.toggle('cm-item-hidden');
+        if (!masked && row.dataset.kind === 'recovery' && lines.filter(x=>x.trim()).length > 1 && !advancedOpen) {
+          advancedOpen = true;
+          updateAdvanced();
+        }
         updateEye();
+        alignSettings();
         cardMark();
       });
 
       const remove = row.querySelector(':scope > .cm-btn-danger');
+      setTip(remove,'刪除項目');
       remove.addEventListener('click', () => {
         const group = row.closest('.cm-group');
         if (!originalGroups.get(group)?.items.has(row)) {
@@ -2246,11 +2363,10 @@ registerPlugin('card', {
         const deleted = row.classList.toggle('cm-item-deleted');
         kindButton.disabled = input.disabled = eye.disabled = deleted;
         editor.inert = expiry.inert = motion.inert = deleted; gear.disabled=deleted;
-        copy.disabled = deleted || !input.value;
+        copy.disabled = deleted || (row.dataset.kind==='recovery'?!lines.some(x=>x.trim()):!input.value);
         if (deleted) remove.textContent = '復原';
         else remove.innerHTML = row.dataset.kind === 'recovery' ? '×' : removeIcon;
-        remove.title = deleted ? '復原刪除' : '刪除項目';
-        remove.setAttribute('aria-label', remove.title);
+        setTip(remove,deleted ? '復原刪除' : '刪除項目');
         cardMark();
         refreshGroupNav();
       });
@@ -2264,16 +2380,16 @@ registerPlugin('card', {
       group.innerHTML = `
         <div class="cm-group-header">
           <div class="cm-group-heading">
-            <label><span>項目：</span><input type="text" placeholder="未命名群組" aria-label="群組名稱" class="cm-group-name"></label>
+            <label>${resolveIcon('bookmarkViewList',null,18)}<span>項目：</span><input type="text" placeholder="未命名群組" aria-label="群組名稱" class="cm-group-name"></label>
             <button type="button" class="cm-btn cm-rename-group" aria-label="編輯群組名稱" title="編輯群組名稱">${resolveIcon('edit')}</button>
           </div>
           <div class="cm-group-actions">
-            <button class="cm-btn cm-sort-group" title="排序項目">排序項目</button>
+            <button class="cm-btn cm-sort-group cm-icon-only" data-tooltip="排序項目" aria-label="排序項目">${resolveIcon('sort',null,16)}</button>
             <button class="cm-btn cm-btn-danger cm-remove-group">刪除群組</button>
           </div>
         </div>
         <div class="cm-items"></div>
-        <button class="cm-btn cm-add-item" style="margin-top:4px">+ 新增項目</button>`;
+        <button type="button" class="cm-btn cm-add-item cm-icon-only" data-tooltip="新增項目" aria-label="新增項目" style="margin-top:4px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>`;
 
       var nameInput = group.querySelector('.cm-group-name');
       group.querySelector('.cm-rename-group').addEventListener('click', () => {
@@ -2346,7 +2462,7 @@ registerPlugin('card', {
       return group;
     }
 
-    function openSortPopup(container, childSelector, getLabelFn, title) {
+    function openSortPopup(container, childSelector, getLabelFn, title, onApply, settingsOnly=false) {
       var rows = Array.from(container.querySelectorAll(':scope > ' + childSelector));
       if (rows.length < 2) { showToast('項目不足，無需排序'); return; }
 
@@ -2361,12 +2477,12 @@ registerPlugin('card', {
       popup.className = 'cm-sort-popup app-dialog-panel-medium';
       popup.innerHTML = `
         <header class="app-modal-header">
-
+            <span class="app-modal-header-icon" aria-hidden="true">${resolveIcon('sort',null,22)}</span>
             <div class="app-modal-header-info">
               <h2 id="cmSortTitle" class="app-modal-header-title">${AppUtils.escHtml(title || '排序')}</h2>
   
             </div>
-            <button type="button" class="app-modal-header-close" aria-label="關閉">✕</button>
+            <button type="button" class="app-modal-header-close" aria-label="關閉"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
           </header>
         <div class="app-dialog-body"><div class="cm-sort-list"></div></div>
         <footer class="app-dialog-footer">
@@ -2452,23 +2568,24 @@ registerPlugin('card', {
         const children = Array.from(container.children);
         let next = 0;
         container.replaceChildren(...children.map(child => sortable.has(child) ? sorted[next++] : child));
-        cardMark();
-        refreshGroupNav();
+        if(onApply) onApply();
+        if(!settingsOnly){cardMark(); refreshGroupNav();}
         closeSortPopup();
       });
     }
 
     // ── 5. Reset form ──────────────────────────────────────────────
     function setEnvironment(value) {
-      const input = environmentInputs.find(option => option.value === value);
-      (input || environmentInputs[0]).checked = true;
+      ensureEnv(value);
+      renderEnvs(value);
+
     }
 
     function resetForm() {
       iconValue = '';
       updateIconPreview();
       pasteArea.textContent = 'Ctrl+V 貼上圖片，或點擊選擇檔案';
-      setEnvironment('PIC');
+      setEnvironment(envs[0]?.name || '');
       titleInput.value = '';
       groupsDiv.innerHTML = '';
     }
@@ -2521,14 +2638,14 @@ registerPlugin('card', {
           if (!value && key !== 'recovery' && !(expiry && (expiry.date || expiry.days))) return;
           const item = key === 'modal' ? { [value]: value, modal: value } : { [key]: key === 'recovery' ? JSON.stringify(row.readRecovery()) : value };
           if (key === 'recovery' && !row.readRecovery().length) return;
-          if (['key','totp'].includes(key) ? row.dataset.cardHidden === 'true' : row.classList.contains('cm-item-hidden')) item._hidden = true;
+          if (['key','totp','recovery'].includes(key) ? row.dataset.cardHidden === 'true' : row.classList.contains('cm-item-hidden')) item._hidden = true;
           if (row.dataset.shareItemId && row.dataset.shareItemKind === key) item._cardShareItemId = row.dataset.shareItemId;
           if(expiry) {const e=expiry; if(!e.enabled)item._passwordExpiryEnabled=false; if(e.date)item._passwordChangedAt=e.date; if(Number.isInteger(Number(e.days))&&Number(e.days)>0&&Number(e.days)<=36500)item._passwordValidityDays=Number(e.days);}
           if (key === 'totp') {
             const m = row.readTotpMotion();
-            if (m.effect === 'flip') item._totpEffect = 'flip';
+            item._totpEffect = m.effect; item._totpCurves={single:[...m.curves.single],extra:[...m.curves.extra]};
             item._totpDirection = m.direction;
-            item._totpSpeed = m.speed; item._totpStagger=m.stagger;
+            item._totpSpeed = m.speed; item._totpStagger=m.stagger; if(m.extra)item._totpExtra=true;
           }
           items.set(row, item);
         });
@@ -2600,7 +2717,22 @@ registerPlugin('card', {
               : '內容已變更';
             sections.修改.push({ path, detail });
           }
-          if(old._totpEffect!==item._totpEffect||old._totpDirection!==item._totpDirection||old._totpSpeed!==item._totpSpeed||old._totpStagger!==item._totpStagger) sections.修改.push({path,detail:'TOTP 動畫設定已變更'});
+          if(old._totpEffect!==item._totpEffect||old._totpDirection!==item._totpDirection||old._totpSpeed!==item._totpSpeed||old._totpStagger!==item._totpStagger||Boolean(old._totpExtra)!==Boolean(item._totpExtra)) sections.修改.push({path,detail:'TOTP 動畫設定已變更'});
+          if (kind === 'totp' && oldKind === 'totp') {
+            for (const mode of ['single','extra']) {
+              const beforeCurve = old._totpCurves?.[mode];
+              const afterCurve = item._totpCurves?.[mode];
+              if (JSON.stringify(beforeCurve) === JSON.stringify(afterCurve)) continue;
+              const labels = ['起始速度','最高速度','結束速度','加速完成位置','開始減速位置'];
+              const details = labels.flatMap((label,i) => {
+                const a=beforeCurve?.[i], b=afterCurve?.[i];
+                if(a===b)return [];
+                const fmt=v=>v==null?'未設定':(i<3?100-v:v)+'%';
+                return [label+'：'+fmt(a)+' → '+fmt(b)];
+              });
+              sections.修改.push({path,detail:'TOTP－翻牌速度曲線（'+(mode==='single'?'單趟':'額外一輪')+'）：'+details.join('、')});
+            }
+          }
           if(old._passwordExpiryEnabled!==item._passwordExpiryEnabled||old._passwordChangedAt!==item._passwordChangedAt||old._passwordValidityDays!==item._passwordValidityDays) sections.修改.push({path,detail:'密碼效期已變更'});
           if (Boolean(old._hidden) !== Boolean(item._hidden)) {
             sections.修改.push({ path, detail: '顯示狀態：' + (old._hidden ? '隱藏 → 顯示' : '顯示 → 隱藏') });
@@ -2651,14 +2783,17 @@ registerPlugin('card', {
       originalCard = JSON.stringify(card);
       updateDraftPreview(card);
       originalGroups = readGroups();
+      for (const group of originalGroups.values()) {
+        for (const [row,item] of group.items) group.items.set(row, JSON.parse(JSON.stringify(item)));
+      }
       saveBtn.disabled = true;
       cardEdited = false;
       clearEdited(titleEl);
       editStatus.textContent = '';
     }
 
-    titleInput.addEventListener('input', cardMark);
-    environmentInputs.forEach(input => input.addEventListener('change', cardMark));
+    titleInput.addEventListener('input', ()=>{cardMark();refreshGroupNav();});
+
 
     function closeModal() {
       confirmLeave(cardEdited, function() {

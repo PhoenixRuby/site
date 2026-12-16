@@ -1520,3 +1520,15 @@ html.site-tooltip-ready .bm-find-inline [data-tooltip]::before,html.site-tooltip
 .bm-viewbar .bm-quick-search.open .bm-quick-scopes::after{display:none!important}
 .bm-reader-search104 button.bm-reader-clear106{width:20px;min-width:20px;flex:0 0 20px;padding:2px}
 .bm-reader-clear106 [data-svgicon]{width:16px;height:16px}
+
+.bm-search-empty-icon{display:grid;place-items:center;color:var(--text-dim);margin-bottom:12px;}
+
+/* 8.2.128: keep the search hit backing shape independent of global button states. */
+#app-content.bookmark-mode .bm-card .bm-hit-count::before {
+  content: "" !important; display: block !important; position: absolute; inset: 0;
+  z-index: 0; pointer-events: none; opacity: 1 !important; visibility: visible !important;
+  background: #3b606e !important;
+}
+#app-content.bookmark-mode .bm-card .bm-hit-count:hover::before,
+#app-content.bookmark-mode .bm-card .bm-hit-count.active::before { background: #528b9f !important; }
+#app-content.bookmark-mode .bm-card .bm-hit-count .bm-hit-lens { position: relative; z-index: 1; }

@@ -54,3 +54,9 @@ body.tb-top .countdown-container{top:60px}
 .totp-mechanical .totp-flip-number{display:flex;align-items:center;justify-content:center;}
 
 .totp-mechanical .totp-flip-tile{perspective:2.5em;color:inherit}.totp-mechanical .totp-flip-half{transform-style:preserve-3d}.totp-mechanical .totp-flip-half.top::after{background:rgba(0,0,0,.22)}
+
+/* Moving plates only: blend to a theme-specific reverse color at the hinge. */
+.totp-mechanical{--flip-back:#303236;}
+[data-theme="light"] .totp-mechanical{--flip-back:#CDD1D5;}
+@media(prefers-color-scheme:light){[data-theme="system"] .totp-mechanical{--flip-back:#CDD1D5;}}
+.totp-mechanical .totp-flip-half:is(.totp-flip-outgoing,.totp-flip-incoming) .totp-flip-shade{background:var(--flip-back);}

@@ -1,0 +1,157 @@
+:root {
+  --palette-1-01-base: #f87171;
+  --palette-1-01: #f87171;
+  --palette-1-02-base: #ff8400;
+  --palette-1-02: #ff8400;
+  --palette-1-03-base: #f3c920;
+  --palette-1-03: #f3c920;
+  --palette-1-04-base: #fff143;
+  --palette-1-04: #fff143;
+  --palette-1-05-base: #a3e635;
+  --palette-1-05: #a3e635;
+  --palette-1-06-base: #4ade80;
+  --palette-1-06: #4ade80;
+  --palette-1-07-base: #22d3ee;
+  --palette-1-07: #22d3ee;
+  --palette-1-08-base: #60a5fa;
+  --palette-1-08: #60a5fa;
+  --palette-1-09-base: #a78bfa;
+  --palette-1-09: #a78bfa;
+  --palette-1-10-base: #f8b0ff;
+  --palette-1-10: #f8b0ff;
+  --palette-1-11-base: #d1d5db;
+  --palette-1-11: #d1d5db;
+  --palette-2-01-base: #fca5a5;
+  --palette-2-01: #fca5a5;
+  --palette-2-02-base: #fdba74;
+  --palette-2-02: #fdba74;
+  --palette-2-03-base: #fde68a;
+  --palette-2-03: #fde68a;
+  --palette-2-04-base: #fef9c3;
+  --palette-2-04: #fef9c3;
+  --palette-2-05-base: #d9f99d;
+  --palette-2-05: #d9f99d;
+  --palette-2-06-base: #a7f3d0;
+  --palette-2-06: #a7f3d0;
+  --palette-2-07-base: #a5f3fc;
+  --palette-2-07: #a5f3fc;
+  --palette-2-08-base: #bfdbfe;
+  --palette-2-08: #bfdbfe;
+  --palette-2-09-base: #ddd6fe;
+  --palette-2-09: #ddd6fe;
+  --palette-2-10-base: #fbcfe8;
+  --palette-2-10: #fbcfe8;
+  --palette-2-11-base: #dcc4ad;
+  --palette-2-11: #dcc4ad;
+  --palette-3-01-base: #cdb9b0;
+  --palette-3-01: #cdb9b0;
+  --palette-3-02-base: #c88761;
+  --palette-3-02: #c88761;
+  --palette-3-03-base: #c7a472;
+  --palette-3-03: #c7a472;
+  --palette-3-04-base: #d6ccaf;
+  --palette-3-04: #d6ccaf;
+  --palette-3-05-base: #9c9b88;
+  --palette-3-05: #9c9b88;
+  --palette-3-06-base: #9eb2a8;
+  --palette-3-06: #9eb2a8;
+  --palette-3-07-base: #4f7985;
+  --palette-3-07: #7696a0;
+  --palette-3-08-base: #7f8a90;
+  --palette-3-08: #889298;
+  --palette-3-09-base: #767a93;
+  --palette-3-09: #8d91a5;
+  --palette-3-10-base: #7b6d71;
+  --palette-3-10: #998f92;
+  --palette-3-11-base: #9b8c7c;
+  --palette-3-11: #9d8e7f;
+}
+html[data-theme="light"] {
+  --palette-1-01: #ab4e4e;
+  --palette-1-02: #a65600;
+  --palette-1-03: #7e6911;
+  --palette-1-04: #736c1e;
+  --palette-1-05: #53751b;
+  --palette-1-06: #297a46;
+  --palette-1-07: #137685;
+  --palette-1-08: #3f6da5;
+  --palette-1-09: #725faa;
+  --palette-1-10: #835d87;
+  --palette-1-11: #686a6e;
+  --palette-2-01: #905e5e;
+  --palette-2-02: #89643f;
+  --palette-2-03: #746a3f;
+  --palette-2-04: #6d6b54;
+  --palette-2-05: #627047;
+  --palette-2-06: #4e7262;
+  --palette-2-07: #4c7074;
+  --palette-2-08: #5e6b7c;
+  --palette-2-09: #6c697c;
+  --palette-2-10: #7b6572;
+  --palette-2-11: #75685c;
+  --palette-3-01: #756964;
+  --palette-3-02: #8e6045;
+  --palette-3-03: #7d6748;
+  --palette-3-04: #6f6a5b;
+  --palette-3-05: #6d6c5f;
+  --palette-3-06: #626e68;
+  --palette-3-07: #49717c;
+  --palette-3-08: #646d72;
+  --palette-3-09: #676a80;
+  --palette-3-10: #75686b;
+  --palette-3-11: #74695d;
+}
+@media(prefers-color-scheme:light){html[data-theme="system"] {
+  --palette-1-01: #ab4e4e;
+  --palette-1-02: #a65600;
+  --palette-1-03: #7e6911;
+  --palette-1-04: #736c1e;
+  --palette-1-05: #53751b;
+  --palette-1-06: #297a46;
+  --palette-1-07: #137685;
+  --palette-1-08: #3f6da5;
+  --palette-1-09: #725faa;
+  --palette-1-10: #835d87;
+  --palette-1-11: #686a6e;
+  --palette-2-01: #905e5e;
+  --palette-2-02: #89643f;
+  --palette-2-03: #746a3f;
+  --palette-2-04: #6d6b54;
+  --palette-2-05: #627047;
+  --palette-2-06: #4e7262;
+  --palette-2-07: #4c7074;
+  --palette-2-08: #5e6b7c;
+  --palette-2-09: #6c697c;
+  --palette-2-10: #7b6572;
+  --palette-2-11: #75685c;
+  --palette-3-01: #756964;
+  --palette-3-02: #8e6045;
+  --palette-3-03: #7d6748;
+  --palette-3-04: #6f6a5b;
+  --palette-3-05: #6d6c5f;
+  --palette-3-06: #626e68;
+  --palette-3-07: #49717c;
+  --palette-3-08: #646d72;
+  --palette-3-09: #676a80;
+  --palette-3-10: #75686b;
+  --palette-3-11: #74695d;
+}}
+.site-system-palette{display:grid;gap:8px;width:100%;min-width:0;}
+.site-system-palette .site-switch.site-switch{width:100%;}
+.site-system-palette-colors{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;}
+.site-system-palette-colors > button{display:grid!important;place-items:center;width:24px;height:24px;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;flex:0 0 24px;cursor:pointer;}
+.site-system-palette-colors > button > span{display:grid;place-items:center;width:22px;height:22px;box-sizing:border-box;border:0;border-radius:50%;background:var(--quick-color)!important;color:#fff!important;font-size:15px;font-weight:700;line-height:1;pointer-events:none;}
+
+
+/* Isolate swatches from global selected-button styles. */
+.site-system-palette .site-system-palette-colors > button:is([aria-pressed],:hover,:active,:focus){background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;border-radius:50%!important;}
+.site-system-palette .site-system-palette-colors > button::before,.site-system-palette .site-system-palette-colors > button::after{content:none!important;display:none!important;}
+.site-system-palette .site-system-palette-colors > button > span{color:#fff!important;text-shadow:0 1px 1px rgba(0,0,0,.65),0 0 2px rgba(0,0,0,.45);}
+
+/* Contiguous same-color expansion; no layout changes or contrasting rings. */
+.site-system-palette .site-system-palette-colors > button:is([aria-pressed],:hover,:active,:focus,:focus-visible){outline:none!important;overflow:visible!important;}
+.site-system-palette .site-system-palette-colors > button > span{border:0!important;outline:none!important;box-shadow:0 0 0 0 var(--quick-color)!important;transition:box-shadow 150ms ease;}
+.site-system-palette .site-system-palette-colors > button:is(:hover,[aria-pressed="true"],:focus-visible) > span{box-shadow:0 0 0 2px var(--quick-color)!important;}
+.site-system-palette .site-system-palette-colors > button[aria-pressed="true"]:hover > span{box-shadow:0 0 0 5px var(--quick-color)!important;}
+.site-system-palette .site-system-palette-colors > button:hover{position:relative;z-index:1;}
+@media (prefers-reduced-motion:reduce){.site-system-palette .site-system-palette-colors > button > span{transition:none;}}

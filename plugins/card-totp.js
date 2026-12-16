@@ -194,22 +194,46 @@ registerPlugin('card-totp', {
     function settleFlip(tile, n) {
       tile.replaceChildren(); flipHalf(tile,n,'top',1); flipHalf(tile,n,'bottom',1);
     }
-    function normalizeFlipMs(speed) { const n=Number(speed); return speed == null ? 450 : n>=50 ? Math.min(1500,n) : Math.round(1300*Math.pow(.72,(n>=1&&n<=10?n:5)-1)/10)*10; }
-    async function stepFlip(tile, old, next, up, speed) {
+    function normalizeFlipMs(speed) { const n=Number(speed); return speed == null ? 480 : n>=50 ? Math.min(1500,n) : Math.round(1300*Math.pow(.72,(n>=1&&n<=10?n:5)-1)/10)*10; }
+    const curveDefaults = {single:[69,10,100,22,75],extra:[18,9,100,10,85]};
+    function normalizeCurve(value, extra=false) {
+      const d=curveDefaults[extra?'extra':'single'];
+      const p=d.map((v,i)=>Number.isFinite(value?.[i])?Math.max(5,Math.min(i>=3?95:100,value[i])):v);
+      p[3]=Math.min(90,p[3]); p[4]=Math.max(p[3]+5,p[4]); return p;
+    }
+    function curveRatio(x,p) {const smooth=t=>t*t*(3-2*t);return x<p[3]?p[0]+(p[1]-p[0])*smooth(x/p[3]):x>p[4]?p[1]+(p[2]-p[1])*smooth((x-p[4])/(100-p[4])):p[1];}
+    function flipDurations(speed,count,extra=false,curves) {
+      const base=normalizeFlipMs(speed),p=normalizeCurve(curves?.[extra?'extra':'single'],extra);
+      return Array.from({length:count},(_,i)=>Math.max(16,Math.round(base*(count<=2?1:curveRatio(i*100/(count-1),p)/100))));
+    }
+    window.SiteTotpCurve={normalize:normalizeCurve,ratio:curveRatio,durations:flipDurations};
+    async function stepFlip(tile, old, next, up, duration, first, last) {
       tile.replaceChildren();
       const a = up ? 'bottom' : 'top', b = up ? 'top' : 'bottom', sign = up ? 1 : -1;
-      const ms = normalizeFlipMs(speed) / 2; 
+      const ms = duration / 2;
+      const accelerate = 'cubic-bezier(.37,.01,.94,.35)';
+      const brake = 'cubic-bezier(.15,.45,.28,1)';
+      const outEase = first ? (up ? 'cubic-bezier(.25,.1,.65,.8)' : accelerate) : 'linear';
+      const inEase = last ? (up ? 'cubic-bezier(.15,.65,.35,1)' : brake) : 'linear';
       flipHalf(tile,next,a,1); flipHalf(tile,old,b,1);
       const o = flipHalf(tile,old,a,3), f = flipHalf(tile,next,b,4);
-      o.animate([{transform:'rotateX(0deg)'},{transform:`rotateX(${sign*90}deg)`}],{duration:ms,fill:'forwards',easing:'ease-in'});
-      o.lastChild.animate([{opacity:0},{opacity:.45}],{duration:ms,fill:'forwards'});
+      o.classList.add('totp-flip-outgoing');
+      const outgoing = o.animate([{transform:'rotateX(0deg)'},{transform:`rotateX(${sign*90}deg)`}],{duration:ms,fill:'forwards',easing:outEase});
+      o.lastChild.animate([{opacity:0},{opacity:1}],{duration:ms,fill:'forwards'});
+      f.classList.add('totp-flip-incoming');
       f.style.visibility='hidden';
-      await o.getAnimations()[0].finished; o.remove(); f.style.visibility='visible';
-      const anim = f.animate([{transform:`rotateX(${-sign*90}deg)`},{transform:'rotateX(0deg)'}],{duration:ms,fill:'both',easing:'ease-out'});
-      f.lastChild.animate([{opacity:.45},{opacity:0}],{duration:ms,fill:'both'});
+      await outgoing.finished; o.remove(); f.style.visibility='visible';
+      const incomingFrames = last ? [
+        {transform:`rotateX(${-sign*90}deg)`,offset:0,easing:inEase},
+        {transform:'rotateX(0deg)',offset:.88,easing:'ease-out'},
+        {transform:`rotateX(${-sign*1.2}deg)`,offset:.94,easing:'ease-in'},
+        {transform:'rotateX(0deg)',offset:1}
+      ] : [{transform:`rotateX(${-sign*90}deg)`},{transform:'rotateX(0deg)'}];
+      const anim = f.animate(incomingFrames,{duration:ms,fill:'both',easing:last?'linear':inEase});
+      f.lastChild.animate([{opacity:1},{opacity:0}],{duration:ms,fill:'both'});
       await anim.finished; settleFlip(tile,next);
     }
-    function renderMechanical(result, code, index, direction, speed, preview=false, stagger=100) {
+    function renderMechanical(result, code, index, direction, speed, preview=false, stagger=150, extra=false, curves) {
       const previous = result.dataset.flipCode;
       if (previous === code) return;
       result.dataset.flipCode = code;
@@ -223,12 +247,15 @@ registerPlugin('card-totp', {
         tile.setAttribute('aria-hidden','true'); board.append(tile);
         let n = Number(previous?.[i] ?? 0), end = Number(target);
         settleFlip(tile,n);
-        if (n === end || document.hidden || (!preview && document.querySelector('.site-flipbook')) || !tile.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { settleFlip(tile,end); return; }
+        if ((!extra && n === end) || document.hidden || (!preview && document.querySelector('.site-flipbook')) || !tile.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { settleFlip(tile,end); return; }
         setTimeout(async () => {
           try {
-            while (n !== end && valid() && !document.hidden && (preview || !document.querySelector('.site-flipbook'))) {
+            const count = (up ? n - end + 10 : end - n + 10) % 10 + (extra ? 10 : 0);
+            const durations = flipDurations(speed, count, extra, curves);
+            let step = 0;
+            while (step < count && valid() && !document.hidden && (preview || !document.querySelector('.site-flipbook'))) {
               const next = (n + (up ? 9 : 1)) % 10;
-              await stepFlip(tile,n,next,up,speed); n = next;
+              await stepFlip(tile,n,next,up,durations[step],step === 0,step === count - 1); step++; n = next;
             }
           } catch (_) { /* settle safely if animation is interrupted */ }
           if (valid()) settleFlip(tile,end);
@@ -239,15 +266,20 @@ registerPlugin('card-totp', {
     function settleLiveFlips(){document.querySelectorAll('[id^="totpResult-"][data-flip-code]').forEach(host=>{host.flipToken=Symbol();host.querySelectorAll('.totp-flip-tile').forEach((tile,i)=>{tile.getAnimations({subtree:true}).forEach(a=>a.cancel());settleFlip(tile,Number(host.dataset.flipCode[i]));});});}
     document.addEventListener('visibilitychange',()=>{if(document.hidden)settleLiveFlips();});
     document.addEventListener('site-flipbook-open',settleLiveFlips);
-    window.totpPreviewMotion = (host,direction,speed,effect='flip',stagger=100) => {
+    window.totpPreviewMotion = (host,direction,speed,effect='slide',stagger=150,extra=false,curves) => {
+      if (host.previewBusyUntil > performance.now()) return;
+      const previous=host.dataset.previewCode||'123456';
+      const target=previous==='123456'?'654321':'123456';
+      host.dataset.previewCode=target;
       host.flipToken = Symbol();
       if (effect === 'flip') {
-        host.dataset.flipCode='123456'; renderMechanical(host,'654321',-1,direction,speed,true,stagger);
+        host.previewBusyUntil=performance.now()+Math.max(...[...target].map((n,i)=>{const steps=(Number(n)-Number(previous[i])+10)%10;return flipDurations(speed,(direction==='up'?(10-steps)%10:steps)+(extra?10:0),extra,curves).reduce((sum,ms)=>sum+ms,0)+i*stagger;}));
+        host.dataset.flipCode=previous; renderMechanical(host,target,-1,direction,speed,true,stagger,extra,curves);
         host.querySelector('.totp-result')?.removeAttribute('onclick');
         return;
       }
-      const target='654321';
-      const previous='123456'; host.dataset.slideCode=target; delete host.dataset.flipCode;
+      host.previewBusyUntil=performance.now()+750;
+      host.dataset.slideCode=target; delete host.dataset.flipCode;
       host.innerHTML = '<div class="totp-result"><div class="totp-code">'+[...previous].map(n=>`<span class="digit"><span>${n}</span></span>`).join('')+'</div></div>';
       host.querySelectorAll('.digit').forEach((tile,i)=>{
         const face=tile.firstElementChild;
@@ -269,7 +301,7 @@ registerPlugin('card-totp', {
 
         if (!totpResult) return;
         if (secretKeys[index]?.effect === 'flip') {
-          renderMechanical(totpResult, code, index, secretKeys[index].direction, secretKeys[index].speed,false,secretKeys[index].stagger??100);
+          renderMechanical(totpResult, code, index, secretKeys[index].direction, secretKeys[index].speed,false,secretKeys[index].stagger??150,secretKeys[index].extra,secretKeys[index].curves);
           return;
         }
         const currentCodeElement = totpResult.querySelector('.totp-code');
@@ -550,7 +582,7 @@ loop();
               title: group.name ?? "未命名",
               key: it.totp,
               effect: it._totpEffect,
-              direction: it._totpDirection, speed: it._totpSpeed, stagger: it._totpStagger
+              direction: it._totpDirection, speed: it._totpSpeed, stagger: it._totpStagger, extra: it._totpExtra === true, curves: it._totpCurves
             });
 
             const totpDiv = document.createElement("div");

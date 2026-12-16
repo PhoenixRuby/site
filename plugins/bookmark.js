@@ -883,7 +883,7 @@ registerPlugin('bookmark', {
         var emptyDiv = document.createElement('div');
         emptyDiv.className = 'bm-empty';
         emptyDiv.innerHTML = `<div class="bm-empty-icon">${resolveIcon("bookmark", '#38bdf8', 18)}</div><div>尚無書籤</div><div style="font-size:12px;margin-top:4px">點擊工具列 <kbd style="background:var(--surface);border:1px solid var(--border);border-bottom-width:3px;border-radius:4px;padding:1px 6px;font-size:11px;color:var(--text)">+</kbd> 按鈕新增書籤</div><div style="font-size:12px;margin-top:6px;color:var(--text-dim)">或拖曳 JSON 檔至畫面快速匯入</div>`;
-        if(quickQuery)emptyDiv.textContent="沒有符合搜尋條件的書籤";scroll.appendChild(emptyDiv);updateGridScroll();
+        if(quickQuery)emptyDiv.innerHTML='<div class="bm-search-empty-icon"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5M8 8l5 5m0-5-5 5"/></svg></div><div>沒有符合搜尋條件的書籤</div>';scroll.appendChild(emptyDiv);updateGridScroll();
         return;
       }
 
