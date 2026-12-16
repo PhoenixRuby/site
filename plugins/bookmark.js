@@ -1452,6 +1452,7 @@ registerPlugin('bookmark', {
               ${buildPaneNav(currentReaderFavId, 'bmReaderPrevL', 'bmReaderNextL', 'bmReaderCounterL')}
 		      <span class="bm-title-group12"><span class="bm-reader-pane-hd-title">${AppUtils.escHtml(currentReaderTitle || '')}</span><span class="bm-reader-pane-lang-badge">${AppUtils.escHtml(bookmarkType(bmData.favorites.find(f=>f.id===currentReaderFavId)||{}).label)}</span></span>
 		      <span class="bm-mode-slot823"></span><div class="bm-reader-pane-hd-actions">
+		        <button type="button" class="bm-reader-pane-hd-btn bm-pane-find144" id="bmPaneLFind" data-tooltip="搜尋內文" aria-label="搜尋內文" aria-pressed="false">${ICO_SEARCH}</button>
 		        <button type="button" class="bm-mode-slide822" id="bmPaneLEdit" role="switch" aria-checked="false" aria-label="編輯模式"><span data-mode="view" data-tooltip="檢視">${resolveIcon('bookmarkPreview')}</span><span data-mode="edit" data-tooltip="編輯">${resolveIcon('edit')}</span></button>
 		        <button class="bm-reader-pane-hd-btn" id="bmPaneLCopy" data-tooltip="複製" aria-label="複製">${ICO_COPY}</button><button type="button" class="bm-reader-pane-hd-btn" id="bmPaneLExport" data-tooltip="下載 HTML" aria-label="匯出 HTML">${ICO_EXPORT}</button>
 		      </div>
@@ -1471,6 +1472,7 @@ registerPlugin('bookmark', {
 		      ${buildPaneNav(readerRightFavId, 'bmReaderPrevR', 'bmReaderNextR', 'bmReaderCounterR')}
 		      <span class="bm-title-group12"><span class="bm-reader-pane-hd-title" id="bmReaderRightTitle">${AppUtils.escHtml(rightTitle)}</span><span class="bm-reader-pane-lang-badge">${AppUtils.escHtml(bookmarkType(rightFav||{}).label)}</span></span>
 		      <span class="bm-mode-slot823"></span><div class="bm-reader-pane-hd-actions">
+		        <button type="button" class="bm-reader-pane-hd-btn bm-pane-find144" id="bmPaneRFind" data-tooltip="搜尋內文" aria-label="搜尋內文" aria-pressed="false">${ICO_SEARCH}</button>
 		        <button type="button" class="bm-mode-slide822" id="bmPaneREdit" role="switch" aria-checked="false" aria-label="編輯模式"><span data-mode="view" data-tooltip="檢視">${resolveIcon('bookmarkPreview')}</span><span data-mode="edit" data-tooltip="編輯">${resolveIcon('edit')}</span></button>
 		        <button class="bm-reader-pane-hd-btn" id="bmPaneRCopy" data-tooltip="複製右側內容" aria-label="複製右側內容">${ICO_COPY}</button><button type="button" class="bm-reader-pane-hd-btn" id="bmPaneRExport" data-tooltip="下載 HTML" aria-label="匯出 HTML">${ICO_EXPORT}</button>
 		      </div>
@@ -1788,6 +1790,16 @@ registerPlugin('bookmark', {
         }
         function bindPaneNavBtns() {
           layoutNav8210();
+          for (const [suffix,side] of [['L','left'],['R','right']]) {
+            const button=reader.querySelector('#bmPane'+suffix+'Find');
+            const find=side==='right'?findR:findL;
+            if(!button||!find)continue;
+            syncFindButton144(side,find.isOpen());
+            button.onclick=e=>{e.stopPropagation();if(side==='right'&&!readerRightFavId)return;
+              if(activePaneId!==side){activePaneId=side;refreshHeader();}
+              if(find.isOpen())find.close();else openFindBar(side);
+            };
+          }
           for(const [suffix,id] of [['L',currentReaderFavId],['R',readerRightFavId]]){const b=reader.querySelector('#bmDelete'+suffix+'82');if(b)b.onclick=()=>{if(!isEditing)showDeleteConfirm(id,doClose);};}
           var pL = document.getElementById('bmReaderPrevL');
           var nL = document.getElementById('bmReaderNextL');
@@ -2131,7 +2143,7 @@ registerPlugin('bookmark', {
             const actions=hd?.querySelector('.bm-reader-pane-hd-actions');if(!actions)return;
             const sw=actions.querySelector('.bm-mode-slide822');
             sw.setAttribute('aria-checked','true');sw.onclick=e=>{e.stopPropagation();if(e.target.closest('[data-mode]')?.dataset.mode==='view'||e.detail===0)session.cancel();};
-            actions.querySelectorAll('button:not(.bm-mode-slide822)').forEach(b=>b.remove());
+            actions.querySelectorAll('button:not(.bm-mode-slide822):not(.bm-pane-find144)').forEach(b=>b.remove());
             const save=document.createElement('button');save.className='bm-reader-pane-hd-btn bm-save17';save.dataset.tooltip='儲存';save.setAttribute('aria-label','儲存');save.innerHTML=resolveIcon('save');save.onclick=()=>session.save();
             const cancel=document.createElement('button');cancel.className='bm-reader-pane-hd-btn';cancel.dataset.tooltip='取消';cancel.setAttribute('aria-label','取消');cancel.innerHTML=resolveIcon('cancel');cancel.onclick=()=>session.cancel();actions.append(save,cancel);
             session.paint=()=>{save.disabled=!session.dirty;const group=hd.querySelector('.bm-title-group12');let badge=group?.querySelector('.bm-dirty17');if(session.dirty&&!badge&&group){badge=document.createElement('span');badge.className='bm-dirty17';badge.textContent='已修改';group.append(badge);}if(!session.dirty)badge?.remove();const title=getLeftTitleEl();if(!readerRightFavId&&title){if(session.dirty)markEdited(title);else clearEdited(title);}};session.paint();
@@ -2292,8 +2304,8 @@ registerPlugin('bookmark', {
           });
           const closeBtn=document.createElement('button');closeBtn.className='bm-find-close';closeBtn.dataset.tooltip='關閉 (Esc)';closeBtn.textContent='✕';controls.append(closeBtn);
           function run(move=false){if(!opened)return;const inner=getInner();const next=inner?.querySelector('.bm-work82');if(!next)return;observer?.disconnect();work=next;load();if(bar.parentNode!==inner)inner.insertBefore(bar,work);const mode=work.dataset.mode;const previousActive=active;groups.forEach(g=>g.search(inp.value,g.kind==='source'?mode!=='preview':mode!=='edit',move));active=previousActive;if(groups.find(g=>g.kind===active)?.g.hidden)active=mode==='preview'?'preview':'source';observer?.observe(inner,{childList:true});observer?.observe(work,{attributes:true,attributeFilter:['data-mode']});const preview=work.querySelector('.bm-preview82');if(preview)observer?.observe(preview,{childList:true,subtree:true,characterData:true});}
-          function open(){const focused=document.activeElement;const el=getInner();if(el?.contains(focused)){if(focused.closest('.bm-preview82'))active='preview';else if(focused.closest('.bm-reader-editor'))active='source';}if(!opened){opened=true;observer=new MutationObserver(records=>{if(records.some(r=>r.type==='attributes'||r.type==='characterData'||r.target===getInner()||!r.target.closest?.('[class*=nice-scroll]')&& !Array.from(r.addedNodes).concat(Array.from(r.removedNodes)).every(n=>n.nodeType===1&&String(n.className).includes('nice-scroll'))))run(false);});run(true);refreshSize12();}inp.select();inp.focus();}
-          function close(){opened=false;observer?.disconnect();groups.forEach(g=>g.close());bar.remove();refreshSize12();}
+          function open(){const focused=document.activeElement;const el=getInner();if(el?.contains(focused)){if(focused.closest('.bm-preview82'))active='preview';else if(focused.closest('.bm-reader-editor'))active='source';}if(!opened){opened=true;syncFindButton144(pane,true);observer=new MutationObserver(records=>{if(records.some(r=>r.type==='attributes'||r.type==='characterData'||r.target===getInner()||!r.target.closest?.('[class*=nice-scroll]')&& !Array.from(r.addedNodes).concat(Array.from(r.removedNodes)).every(n=>n.nodeType===1&&String(n.className).includes('nice-scroll'))))run(false);});run(true);refreshSize12();}inp.select();inp.focus();}
+          function close(){opened=false;syncFindButton144(pane,false);observer?.disconnect();groups.forEach(g=>g.close());bar.remove();refreshSize12();}
           inp.oninput=()=>change();inp.onkeydown=e=>{if(e.isComposing||e.keyCode===229)return;if(e.key==='Backspace'&&!inp.value&&words.length){e.preventDefault();e.stopPropagation();words.pop();change();return;}if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(inp.value.trim())commit();else groups.find(g=>g.kind===active)?.nav(e.shiftKey?-1:1);}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}};closeBtn.onclick=close;
           return {open,close,clearHighlights:()=>groups.forEach(g=>g.clear()),reposition:()=>{},refresh:()=>run(false),isOpen:()=>opened};
         }
@@ -2301,8 +2313,15 @@ registerPlugin('bookmark', {
         var findL = makeFindInstance('left');
         var findR = makeFindInstance('right');
 
-        function openFindBar() {
-          var isRight = readerRightFavId && activePaneId === 'right';
+        function syncFindButton144(side,opened){
+          const button=reader.querySelector(side==='right'?'#bmPaneRFind':'#bmPaneLFind');
+          if(!button)return;
+          button.setAttribute('aria-pressed',String(opened));
+          button.dataset.tooltip=opened?'關閉內文搜尋':'搜尋內文';
+          button.setAttribute('aria-label',button.dataset.tooltip);
+        }
+        function openFindBar(side=activePaneId) {
+          var isRight = readerRightFavId && side === 'right';
           if (isRight) findR.open(); else findL.open();
         }
         function closeFindBar() { findL.close(); findR.close(); }

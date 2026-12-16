@@ -1229,8 +1229,8 @@ dialog.app-dialog .card-share-content.nice-scroll-container::-webkit-scrollbar {
 .cm-recovery-editor small{opacity:.75}
 
 /* 8.2.54: recovery entry follows Card theme. */
-.card-recovery-entry button [data-svgicon="bookLock"]{color:var(--text-dim);background-color:currentColor}
-.card-recovery-entry button:hover [data-svgicon="bookLock"]{color:var(--text)}
+.card-recovery-entry button [data-svgicon="bookLock"]{color:var(--cc-icon,var(--muted));background-color:currentColor}
+.list-content li.card-recovery-entry:hover button [data-svgicon="bookLock"]{color:var(--text-dim)!important}
 
 /* Password expiry: preserve the existing icon and button geometry. */
 .item-group li.card-expiry-host{position:relative}

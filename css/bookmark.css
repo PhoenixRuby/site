@@ -1532,3 +1532,9 @@ html.site-tooltip-ready .bm-find-inline [data-tooltip]::before,html.site-tooltip
 #app-content.bookmark-mode .bm-card .bm-hit-count:hover::before,
 #app-content.bookmark-mode .bm-card .bm-hit-count.active::before { background: #528b9f !important; }
 #app-content.bookmark-mode .bm-card .bm-hit-count .bm-hit-lens { position: relative; z-index: 1; }
+
+/* 8.2.144: independent reader find buttons */
+.bm-reader-bg .bm-reader-pane-hd .bm-pane-find144{flex:0 0 34px;box-sizing:border-box;width:34px;height:34px;min-width:34px;position:relative;margin-right:5px}
+.bm-reader-bg .bm-pane-find144::after{content:'';position:absolute;right:-7px;top:6px;bottom:6px;width:1px;background:var(--border);pointer-events:none}
+.bm-reader-bg .bm-reader-pane-hd .bm-pane-find144[aria-pressed=true]{background:var(--accent)!important;color:#fff!important}
+.bm-reader-bg .bm-pane-find144[aria-pressed=true] [data-svgicon]{color:#fff!important;background-color:currentColor}
