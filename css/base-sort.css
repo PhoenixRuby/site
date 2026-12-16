@@ -91,3 +91,14 @@
 
 /* Neutral panel headings, independent of the theme's highlighted text color. */
 .priority-sort-dialog .priority-sort-panel-head strong { color: var(--text-dim); }
+
+.priority-sort-card-icon{width:28px;height:28px;object-fit:contain;flex:none;}.priority-sort-info .export-item-mark{display:flex;flex-wrap:wrap;gap:4px;align-items:center;white-space:normal;}
+
+.priority-sort-dialog .priority-sort-switch.site-switch{width:68px;height:34px;border-radius:8px}.priority-sort-dialog .priority-sort-switch.site-switch>button[data-value]{height:32px}.priority-sort-switch svg{width:22px;height:22px;display:block}.priority-sort-preview{width:36px;height:36px;object-fit:contain;flex:none;display:grid;place-items:center}.priority-sort-preview svg{width:24px;height:24px}.priority-sort-tags{display:flex;gap:4px;overflow:hidden;white-space:nowrap}.priority-sort-tags>span{background:var(--surface3);border-radius:4px;padding:1px 4px;flex:none}
+
+.priority-sort-switch [data-svgicon]{width:22px;height:22px;color:inherit}
+
+.priority-sort-dialog .priority-sort-switch.site-switch.priority-sort-three{width:102px;flex-shrink:0}
+
+.priority-sort-dialog .priority-sort-switch.site-switch.priority-sort-four{width:136px;flex-shrink:0}
+.priority-sort-info{position:relative}.priority-sort-info:has(.priority-sort-ribbon){padding-right:20px}.priority-sort-ribbon{position:absolute;right:2px;top:0;width:12px;height:19px;pointer-events:none}

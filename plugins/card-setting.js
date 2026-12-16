@@ -37,7 +37,7 @@ registerPlugin('card-setting', {
           <section class="cm-setting-group" data-setting-panel="general" aria-labelledby="cardEditSettingsTitle">
             <h3 id="cardEditSettingsTitle">卡片編輯</h3>
             <label class="cm-setting-option">
-              <input type="checkbox" name="showCardPreview" aria-describedby="cardPreviewSettingHint">
+              <input type="checkbox" class="site-toggle" name="showCardPreview" aria-describedby="cardPreviewSettingHint">
               <span>
                 <strong>顯示卡片預覽</strong>
                 <small id="cardPreviewSettingHint">在新增或編輯卡片時顯示預覽區。</small>
@@ -77,6 +77,9 @@ registerPlugin('card-setting', {
     checkbox.checked = this.showPreview();
     expanded.checked = this.openPreviewByDefault();
     collapsed.checked = !expanded.checked;
+    const choices=document.createElement('div'); choices.className='site-switch setting-choice-switch'; choices.setAttribute('role','group'); choices.setAttribute('aria-label','預覽初始狀態');
+    for(const radio of [expanded,collapsed]){const label=radio.closest('label');const b=document.createElement('button');b.type='button';b.dataset.value=radio.value;b.innerHTML=label.querySelector('.cm-setting-state-choice').innerHTML;const span=document.createElement('span');while(b.firstChild)span.append(b.firstChild);b.append(span);choices.append(b);label.hidden=true;label.style.display='none';}
+    state.append(choices);SiteSwitch.bind(choices,expanded.checked?'expanded':'collapsed',value=>{expanded.checked=value==='expanded';collapsed.checked=!expanded.checked;});
     const updateStateControls = () => { state.disabled = !checkbox.checked; };
     checkbox.addEventListener('change', updateStateControls);
     updateStateControls();

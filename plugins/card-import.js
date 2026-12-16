@@ -130,7 +130,7 @@ registerPlugin('card-import', {
             showImportError('JSON 格式不正確：頂層結構應為陣列。\n\n請確認是由本工具匯出的站台 JSON 檔。');
             return;
           }
-          const valid = items.every(it => it.title && it.itemlist);
+          const valid = items.every(it => it && typeof it.title === "string" && it.title && Array.isArray(it.itemlist) && it.itemlist.every(g => g && Array.isArray(g.item) && g.item.every(v => v && typeof v === "object" && !Array.isArray(v))));
           if (!valid || (items.length === 0 && !pendingChat && !pendingGuides && !pendingCrypto)) {
             showImportError('JSON 內容不符合站台格式：每個項目需包含 title 與 itemlist 欄位。');
             return;

@@ -181,12 +181,97 @@ registerPlugin('card-totp', {
       }
     }
 
+    // Mechanical flip: independent half-plates, no additional recurring timer.
+    function flipHalf(tile, n, side, z) {
+      const h = document.createElement('div');
+      h.className = 'totp-flip-half ' + side;
+      h.style.zIndex = z;
+      const text = document.createElement('div');
+      text.className = 'totp-flip-number'; text.textContent = n;
+      const shade = document.createElement('div'); shade.className = 'totp-flip-shade';
+      h.append(text, shade); tile.append(h); return h;
+    }
+    function settleFlip(tile, n) {
+      tile.replaceChildren(); flipHalf(tile,n,'top',1); flipHalf(tile,n,'bottom',1);
+    }
+    function normalizeFlipMs(speed) { const n=Number(speed); return speed == null ? 450 : n>=50 ? Math.min(1500,n) : Math.round(1300*Math.pow(.72,(n>=1&&n<=10?n:5)-1)/10)*10; }
+    async function stepFlip(tile, old, next, up, speed) {
+      tile.replaceChildren();
+      const a = up ? 'bottom' : 'top', b = up ? 'top' : 'bottom', sign = up ? 1 : -1;
+      const ms = normalizeFlipMs(speed) / 2; 
+      flipHalf(tile,next,a,1); flipHalf(tile,old,b,1);
+      const o = flipHalf(tile,old,a,3), f = flipHalf(tile,next,b,4);
+      o.animate([{transform:'rotateX(0deg)'},{transform:`rotateX(${sign*90}deg)`}],{duration:ms,fill:'forwards',easing:'ease-in'});
+      o.lastChild.animate([{opacity:0},{opacity:.45}],{duration:ms,fill:'forwards'});
+      f.style.visibility='hidden';
+      await o.getAnimations()[0].finished; o.remove(); f.style.visibility='visible';
+      const anim = f.animate([{transform:`rotateX(${-sign*90}deg)`},{transform:'rotateX(0deg)'}],{duration:ms,fill:'both',easing:'ease-out'});
+      f.lastChild.animate([{opacity:.45},{opacity:0}],{duration:ms,fill:'both'});
+      await anim.finished; settleFlip(tile,next);
+    }
+    function renderMechanical(result, code, index, direction, speed, preview=false, stagger=100) {
+      const previous = result.dataset.flipCode;
+      if (previous === code) return;
+      result.dataset.flipCode = code;
+      const token = Symbol(); result.flipToken = token;
+      result.innerHTML = `<div class="totp-result" onclick="copyToClipboard('${code}', ${index})"><div class="totp-code totp-mechanical" aria-label="${code}"></div><div class="copy-tick" id="copyTick-${index}"><svg viewBox="0 0 24 24"><path d="M20.285 2l-11.285 11.567-5.286-5.011-3.714 3.716 9 8.728 15-15.285z"/></svg></div></div>`;
+      const board = result.querySelector('.totp-code');
+      const up = direction === 'up';
+      const valid = () => result.isConnected && result.flipToken === token;
+      [...code].forEach((target,i) => {
+        const tile = document.createElement('div'); tile.className = 'digit totp-flip-tile';
+        tile.setAttribute('aria-hidden','true'); board.append(tile);
+        let n = Number(previous?.[i] ?? 0), end = Number(target);
+        settleFlip(tile,n);
+        if (n === end || document.hidden || (!preview && document.querySelector('.site-flipbook')) || !tile.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { settleFlip(tile,end); return; }
+        setTimeout(async () => {
+          try {
+            while (n !== end && valid() && !document.hidden && (preview || !document.querySelector('.site-flipbook'))) {
+              const next = (n + (up ? 9 : 1)) % 10;
+              await stepFlip(tile,n,next,up,speed); n = next;
+            }
+          } catch (_) { /* settle safely if animation is interrupted */ }
+          if (valid()) settleFlip(tile,end);
+        }, i*Math.max(0,Math.min(1500,Number(stagger)||0)));
+      });
+    }
+
+    function settleLiveFlips(){document.querySelectorAll('[id^="totpResult-"][data-flip-code]').forEach(host=>{host.flipToken=Symbol();host.querySelectorAll('.totp-flip-tile').forEach((tile,i)=>{tile.getAnimations({subtree:true}).forEach(a=>a.cancel());settleFlip(tile,Number(host.dataset.flipCode[i]));});});}
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)settleLiveFlips();});
+    document.addEventListener('site-flipbook-open',settleLiveFlips);
+    window.totpPreviewMotion = (host,direction,speed,effect='flip',stagger=100) => {
+      host.flipToken = Symbol();
+      if (effect === 'flip') {
+        host.dataset.flipCode='123456'; renderMechanical(host,'654321',-1,direction,speed,true,stagger);
+        host.querySelector('.totp-result')?.removeAttribute('onclick');
+        return;
+      }
+      const target='654321';
+      const previous='123456'; host.dataset.slideCode=target; delete host.dataset.flipCode;
+      host.innerHTML = '<div class="totp-result"><div class="totp-code">'+[...previous].map(n=>`<span class="digit"><span>${n}</span></span>`).join('')+'</div></div>';
+      host.querySelectorAll('.digit').forEach((tile,i)=>{
+        const face=tile.firstElementChild;
+        const next=target[i];
+        if(face.textContent===next) return;
+        setTimeout(()=>{
+          if(!host.contains(tile)) return;
+          tile.classList.add('flip');
+          setTimeout(()=>{if(host.contains(tile)) face.textContent=next;},250);
+          setTimeout(()=>tile.classList.remove('flip'),500);
+        },i*50);
+      });
+    };
     // Update TOTP display with flip animation
     async function updateTOTP(secret, index) {
       try {
         const code = await generateTOTPCode(secret);
         const totpResult = document.getElementById(`totpResult-${index}`);
 
+        if (!totpResult) return;
+        if (secretKeys[index]?.effect === 'flip') {
+          renderMechanical(totpResult, code, index, secretKeys[index].direction, secretKeys[index].speed,false,secretKeys[index].stagger??100);
+          return;
+        }
         const currentCodeElement = totpResult.querySelector('.totp-code');
         if (currentCodeElement) {
           const currentCode = currentCodeElement.innerText.replace(/[\n\r]/g, '').trim();
@@ -463,7 +548,9 @@ loop();
           if (it.totp && !it._hidden) {
             secretKeys.push({
               title: group.name ?? "未命名",
-              key: it.totp
+              key: it.totp,
+              effect: it._totpEffect,
+              direction: it._totpDirection, speed: it._totpSpeed, stagger: it._totpStagger
             });
 
             const totpDiv = document.createElement("div");

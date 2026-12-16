@@ -1,5 +1,5 @@
 // Bookmark search history (account-local, shared across search entry points).
-window.bmSearchHistory=(()=>{const key='bookmark_search_history';function read(){try{return JSON.parse(AccountStorage.getItem(key)||'[]').filter(x=>Array.isArray(x.tags)&&x.tags.length);}catch(e){return [];}}function write(items){try{AccountStorage.setItem(key,JSON.stringify(items.slice(0,100)));}catch(e){console.warn(e);}}function save(item){if(!item.tags.length)return;const v={tags:item.tags.slice(),logic:item.logic,scopes:item.scopes.slice().sort(),matchCase:!!item.matchCase};const sig=JSON.stringify(v);write([v,...read().filter(x=>JSON.stringify(x)!==sig)]);}function attach(bar,ref,restore){const b=document.createElement('button');b.type='button';b.className='bm-history-toggle';b.dataset.tooltip='最近搜尋';b.setAttribute('aria-label','最近搜尋');b.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 12a9 9 0 1 1 3 6M3 5v7h7M12 7v5l4 2"/></svg>';bar.insertBefore(b,ref);b.onclick=()=>{const old=document.querySelector('.bm-history-panel');if(old){old.remove();return;}const panel=document.createElement('div');panel.className='bm-history-panel';document.body.append(panel);const r=bar.getBoundingClientRect();panel.style.left=r.left+'px';panel.style.top=r.bottom+'px';panel.style.width=r.width+'px';function render(){panel.replaceChildren();const items=read(),head=document.createElement('div');head.className='bm-history-head';head.textContent='最近搜尋 ('+items.length+'/100)';const clear=document.createElement('button');clear.textContent='清除全部';clear.onclick=()=>{if(confirm('清除全部搜尋紀錄？')){write([]);render();}};head.append(clear);panel.append(head);items.forEach((item,i)=>{const row=document.createElement('div');row.className='bm-history-row';const use=document.createElement('button');use.className='bm-history-use';item.tags.forEach((t,j)=>{const chip=document.createElement('span');chip.className='bmsc-stag bmsc-stag-c'+(j<10?j:'x');chip.textContent=t;use.append(chip);});const meta=document.createElement('small');meta.textContent=item.logic+' · '+item.scopes.map(s=>({title:'標題',content:'內文',url:'網址',theme:'主題'}[s]||s)).join('/')+(item.matchCase?' · Aa':'');use.append(meta);use.onclick=()=>{panel.remove();save(item);restore(item);};const del=document.createElement('button');del.textContent='×';del.onclick=()=>{write(read().filter((_,j)=>i!==j));render();};row.append(use,del);panel.append(row);});}render();const dismiss=e=>{if(!panel.isConnected){document.removeEventListener('pointerdown',dismiss,true);return;}if(!panel.contains(e.target)&&!b.contains(e.target)){panel.remove();document.removeEventListener('pointerdown',dismiss,true);}};document.addEventListener('pointerdown',dismiss,true);};}return {save,attach};})();
+window.bmSearchHistory=(()=>{const key='bookmark_search_history';function read(){try{return JSON.parse(AccountStorage.getItem(key)||'[]').filter(x=>Array.isArray(x.tags)&&x.tags.length);}catch(e){return [];}}function write(items){try{AccountStorage.setItem(key,JSON.stringify(items.slice(0,100)));}catch(e){console.warn(e);}}function save(item){if(!item.tags.length)return;const v={tags:item.tags.slice(),logic:item.logic,scopes:item.scopes.slice().sort(),matchCase:!!item.matchCase};const sig=JSON.stringify(v);write([v,...read().filter(x=>JSON.stringify(x)!==sig)]);}function attach(bar,ref,restore){const b=document.createElement('button');b.type='button';b.className='bm-history-toggle';b.dataset.tooltip='最近搜尋';b.setAttribute('aria-label','最近搜尋');b.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 12a9 9 0 1 1 3 6M3 5v7h7M12 7v5l4 2"/></svg>';bar.insertBefore(b,ref);b.onclick=()=>{const old=document.querySelector('.bm-history-panel');if(old){old.remove();return;}const panel=document.createElement('div');panel.className='bm-history-panel';document.body.append(panel);const r=bar.getBoundingClientRect();panel.style.left=r.left+'px';panel.style.top=r.bottom+'px';panel.style.width=r.width+'px';function render(){panel._nice?.destroy();panel.replaceChildren();const items=read(),head=document.createElement('div');head.className='bm-history-head';head.textContent='最近搜尋 ('+items.length+'/100)';const clear=document.createElement('button');clear.textContent='清除全部';clear.onclick=()=>{if(confirm('清除全部搜尋紀錄？')){write([]);render();}};head.append(clear);panel.append(head);items.forEach((item,i)=>{const row=document.createElement('div');row.className='bm-history-row';const use=document.createElement('button');use.className='bm-history-use';item.tags.forEach((t,j)=>{const chip=document.createElement('span');chip.className='bmsc-stag bmsc-stag-c'+(j<10?j:'x');chip.textContent=t;use.append(chip);});const meta=document.createElement('small');meta.textContent=item.logic+' · '+item.scopes.map(s=>({title:'標題',content:'內文',url:'網址',theme:'主題'}[s]||s)).join('/')+(item.matchCase?' · Aa':'');use.append(meta);use.onclick=()=>{panel.remove();save(item);restore(item);};const del=document.createElement('button');del.textContent='×';del.onclick=()=>{write(read().filter((_,j)=>i!==j));render();};row.append(use,del);panel.append(row);});if(typeof NiceScroll==='function')panel._nice=new NiceScroll(panel);}render();const dismiss=e=>{if(!panel.isConnected){document.removeEventListener('pointerdown',dismiss,true);return;}if(!panel.contains(e.target)&&!b.contains(e.target)){panel.remove();document.removeEventListener('pointerdown',dismiss,true);}};document.addEventListener('pointerdown',dismiss,true);};}return {save,attach};})();
 // Shared search workspace: reserve the actual toolbar rectangle in every orientation.
 window.bmSearchWorkspace = (function() {
   let active = null, toolbar = null, resize = null, mutations = null;
@@ -54,21 +54,22 @@ registerPlugin('bookmark-search', {
         '<div class="bm-tag-input-wrap" id="bmTagInputWrap">' +
           '<input class="bm-search-input" id="bmSearchInput" placeholder="搜尋書籤...">' +
         '</div>' +
-        '<button class="bm-search-selall" id="bmSearchSelAll" style="display:none">全選</button>' +
+        '<button class="bm-search-selall" id="bmSearchSelAll" disabled>全選</button>' +
       '</div>' +
       '<div class="bm-search-fields">' +
         '<button type="button" class="bm-search-logic bmsc-logic bm-quick-logic" id="bmSearchLogic"><span class="bm-logic-words"><span>and</span><span>or</span></span></button>' +
-        '<label><input type="checkbox" id="bsFieldTitle" checked>標題</label>' +
-        '<label><input type="checkbox" id="bsFieldTheme" checked>主題</label>' +
-        '<label><input type="checkbox" id="bsFieldUrl" checked>URL</label>' +
-        '<label><input type="checkbox" id="bsFieldNote" checked>備註</label>' +
+        '<div class="bm-title-search-scopes">' +
+        '<label data-tooltip="搜尋標題"><input type="checkbox" id="bsFieldTitle" aria-label="搜尋標題" checked><span aria-hidden="true">' + resolveIcon('bookmarkTitle') + '</span></label>' +
+        '<label data-tooltip="搜尋主題"><input type="checkbox" id="bsFieldTheme" aria-label="搜尋主題" checked><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="7.5" cy="7.5" r="1"/></svg></span></label>' +
+        '<label data-tooltip="搜尋網址"><input type="checkbox" id="bsFieldUrl" aria-label="搜尋網址" checked><span aria-hidden="true">' + resolveIcon('link') + '</span></label>' +
+        '<label data-tooltip="搜尋備註"><input type="checkbox" id="bsFieldNote" aria-label="搜尋備註" checked><span aria-hidden="true">' + resolveIcon('bookmarkContent') + '</span></label></div>' +
       '</div>' +
-      '<div class="bm-search-selected-bar" id="bmSearchSelBar" style="display:none"></div>' +
+      '<div class="bm-search-selected-bar" id="bmSearchSelBar" ></div>' +
       '<div class="bm-search-results" id="bmSearchResults"></div>' +
       '<div class="bm-search-footer">' +
         '<span class="bm-search-count" id="bmSearchCount"></span>' +
         '<button class="bm-search-action-btn" id="bmSearchAddExisting" disabled>加入已有主題</button>' +
-        '<button class="bm-search-action-btn" id="bmSearchNewTheme" disabled>存為新頁籤</button>' +
+        '<button class="bm-search-action-btn" id="bmSearchNewTheme" disabled>存為新主題</button>' +
       '</div>' +
       '</div></div>';
     document.body.appendChild(el.firstElementChild);
@@ -115,7 +116,7 @@ registerPlugin('bookmark-search', {
       if (searchTags.indexOf(val) === -1) searchTags.push(val);
       bmSearchInput.value = '';
       renderTags();
-      window.bmSearchHistory.save({tags:searchTags,logic,scopes:[...[["Title","title"],["Theme","theme"],["Url","url"],["Note","content"]]].filter(([id])=>document.getElementById("bsField"+id).checked).map(x=>x[1]),matchCase:false});
+      window.bmSearchHistory.save({tags:searchTags,logic,scopes:[...[["Title","title"],["Theme","theme"],["Url","url"],["Note","content"]]].filter(([id])=>document.getElementById("bsField"+id).checked).map(x=>x[1]),matchCase});
       doSearch();
     }
 
@@ -143,6 +144,7 @@ registerPlugin('bookmark-search', {
 
     // ── Close / open ─────────────────────────────────────────────────
     function closeSearch() {
+      window.SiteTooltip?.hide();
       document.querySelector('.bm-history-panel')?.remove();
       bmSearchBg.classList.remove('open');
       window.bmSearchWorkspace.close(bmSearchBg);
@@ -161,13 +163,21 @@ registerPlugin('bookmark-search', {
     bindPopup(bmSearchBg, closeSearch);
     document.getElementById('bmSearchClose').addEventListener('click', closeSearch);
 
-    let quickOptions=null, logic='OR';
-    window.bmSearchHistory.attach(bmTagInputWrap.parentElement,null,item=>{searchTags=item.tags.slice();bmSearchInput.value='';logic=item.logic;syncLogic();for(const [id,key] of [['Title','title'],['Theme','theme'],['Url','url'],['Note','content']])document.getElementById('bsField'+id).checked=item.scopes.includes(key);renderTags();doSearch();});
+    let quickOptions=null, logic='OR', matchCase=false;
+    const header=bmTagInputWrap.parentElement, fields=bmSearchBg.querySelector('.bm-search-fields');
+    const scopes=fields.querySelector('.bm-title-search-scopes');
+    header.prepend(scopes);
+    const aa=document.createElement('button');aa.type='button';aa.className='bm-title-aa';aa.textContent='Aa';aa.dataset.tooltip='區分大小寫';aa.setAttribute('aria-pressed','false');header.insertBefore(aa,bmTagInputWrap);
+    aa.onclick=()=>{matchCase=!matchCase;aa.setAttribute('aria-pressed',String(matchCase));doSearch();};
+    const fold=v=>matchCase?String(v):String(v).toLowerCase();
+    const clear=document.createElement('button');clear.type='button';clear.className='bm-title-clear';clear.dataset.tooltip='清除搜尋';clear.setAttribute('aria-label','清除搜尋');clear.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg>';bmTagInputWrap.append(clear);clear.onclick=()=>{searchTags=[];bmSearchInput.value='';renderTags();doSearch();};
+    bmTagInputWrap.append(fields.querySelector('#bmSearchLogic'));fields.remove();
+    window.bmSearchHistory.attach(bmTagInputWrap.parentElement,null,item=>{searchTags=item.tags.slice();bmSearchInput.value='';logic=item.logic;matchCase=!!item.matchCase;aa.setAttribute('aria-pressed',String(matchCase));syncLogic();for(const [id,key] of [['Title','title'],['Theme','theme'],['Url','url'],['Note','content']])document.getElementById('bsField'+id).checked=item.scopes.includes(key);renderTags();doSearch();});
     const logicBtn=document.getElementById('bmSearchLogic');
     function syncLogic(){logicBtn.dataset.logic=logic.toLowerCase();logicBtn.dataset.tooltip='切換 AND／OR 搜尋條件';}
     logicBtn.onclick=()=>{logic=logic==='AND'?'OR':'AND';syncLogic();doSearch();};
     function openSearch(options) {
-      quickOptions=options||null; logic=options?.logic==='AND'?'AND':'OR';syncLogic();
+      quickOptions=options||null; matchCase=!!options?.matchCase;aa.setAttribute('aria-pressed',String(matchCase)); logic=options?.logic==='AND'?'AND':'OR';syncLogic();
       searchTags = [];
       selectedFavIds = new Set();
       currentSearchMatches = [];
@@ -185,7 +195,9 @@ registerPlugin('bookmark-search', {
 
     this.openSearchPanel = openSearch;
 
+    var actionPanel = null;
     function hideActionRows() {
+      if (actionPanel) { actionPanel.close(); actionPanel = null; }
       bmSearchBg.querySelectorAll('.bm-search-save-row').forEach(function(r) { r.remove(); });
     }
 
@@ -194,12 +206,8 @@ registerPlugin('bookmark-search', {
       var count = selectedFavIds.size;
       bmSearchNewTheme.disabled = count === 0;
       bmSearchAddExisting.disabled = count === 0;
+      if (!count) hideActionRows();
 
-      if (count === 0) {
-        bmSearchSelBar.style.display = 'none';
-        bmSearchSelBar.innerHTML = '';
-        return;
-      }
 
       bmSearchSelBar.style.display = 'flex';
       bmSearchSelBar.innerHTML = '';
@@ -250,8 +258,8 @@ registerPlugin('bookmark-search', {
     }
 
     function updateSelectAllBtn() {
-      if (currentSearchMatches.length === 0) { bmSearchSelAll.style.display = 'none'; return; }
-      bmSearchSelAll.style.display = '';
+      if (currentSearchMatches.length === 0) { bmSearchSelAll.disabled = true; return; }
+      bmSearchSelAll.style.display = ''; bmSearchSelAll.disabled=false;
       var allSelected = currentSearchMatches.every(function(m) { return selectedFavIds.has(m.fav.id); });
       bmSearchSelAll.textContent = allSelected ? '取消全選' : '全選';
     }
@@ -263,8 +271,8 @@ registerPlugin('bookmark-search', {
 
     // highlight all tag occurrences in text (merged ranges)
     function highlightMulti(text, tags) {
-      const lower = text.toLowerCase(), ranges = [];
-      tags.forEach((tag, idx) => { if (!tag) return; let i = lower.indexOf(tag.toLowerCase()); while(i !== -1) { ranges.push({s:i,e:i+tag.length,idx}); i=lower.indexOf(tag.toLowerCase(),i+1); } });
+      const lower = fold(text), ranges = [];
+      tags.forEach((tag, idx) => { if (!tag) return; let i = lower.indexOf(fold(tag)); while(i !== -1) { ranges.push({s:i,e:i+tag.length,idx}); i=lower.indexOf(fold(tag),i+1); } });
       ranges.sort((a,b)=>a.s-b.s || a.idx-b.idx);
       let out='', pos=0;
       for (const r of ranges) { if(r.s<pos) continue; out+=escHtml(text.slice(pos,r.s))+'<span class="bmsc-hl-'+(r.idx<=9?r.idx:'x')+'">'+escHtml(text.slice(r.s,r.e))+'</span>'; pos=r.e; }
@@ -291,7 +299,7 @@ registerPlugin('bookmark-search', {
         bmSearchResults.innerHTML = '<div class="bm-search-empty">輸入關鍵字搜尋書籤</div>';
         bmSearchCount.textContent = '';
         currentSearchMatches = [];
-        bmSearchSelAll.style.display = 'none';
+        bmSearchSelAll.disabled=true;
         return;
       }
 
@@ -306,19 +314,19 @@ registerPlugin('bookmark-search', {
         var mTitle = false, mUrl = false, mNote = false, mThemeIds = [];
 
         allTags.forEach(function(tag) {
-          var q = tag.toLowerCase();
-          if (fTitle && f.title   && f.title.toLowerCase().indexOf(q)   !== -1) mTitle = true;
-          if (fUrl   && f.url     && f.url.toLowerCase().indexOf(q)     !== -1) mUrl   = true;
-          if (fNote  && f.content && f.content.toLowerCase().indexOf(q) !== -1) mNote  = true;
+          var q = fold(tag);
+          if (fTitle && f.title   && fold(f.title).indexOf(q)   !== -1) mTitle = true;
+          if (fUrl   && f.url     && fold(f.url).indexOf(q)     !== -1) mUrl   = true;
+          if (fNote  && f.content && fold(f.content).indexOf(q) !== -1) mNote  = true;
           if (fTheme && getThemeName) {
             (f.themeIds || []).forEach(function(tid) {
               var name = getThemeName(tid);
-              if (name && name.toLowerCase().indexOf(q) !== -1 && mThemeIds.indexOf(tid) === -1) mThemeIds.push(tid);
+              if (name && fold(name).indexOf(q) !== -1 && mThemeIds.indexOf(tid) === -1) mThemeIds.push(tid);
             });
           }
         });
 
-        const matchesTag = tag => {const q=tag.toLowerCase();return (fTitle && (f.title||'').toLowerCase().includes(q)) || (fUrl && (f.url||'').toLowerCase().includes(q)) || (fNote && (f.content||'').toLowerCase().includes(q)) || (fTheme && getThemeName && (f.themeIds||[]).some(tid=>(getThemeName(tid)||'').toLowerCase().includes(q)));};
+        const matchesTag = tag => {const q=fold(tag);return (fTitle && fold(f.title||'').includes(q)) || (fUrl && fold(f.url||'').includes(q)) || (fNote && fold(f.content||'').includes(q)) || (fTheme && getThemeName && (f.themeIds||[]).some(tid=>fold(getThemeName(tid)||'').includes(q)));};
         if (allTags[logic==='AND'?'every':'some'](matchesTag)) {
           currentSearchMatches.push({ fav: f, mTitle: mTitle, mUrl: mUrl, mNote: mNote, mThemeIds: mThemeIds });
         }
@@ -328,7 +336,7 @@ registerPlugin('bookmark-search', {
       if (currentSearchMatches.length === 0) {
         bmSearchResults.innerHTML = '<div class="bm-search-empty">找不到符合的書籤</div>';
         bmSearchCount.textContent = '0 筆結果';
-        bmSearchSelAll.style.display = 'none';
+        bmSearchSelAll.disabled=true;
         return;
       }
 
@@ -342,6 +350,7 @@ registerPlugin('bookmark-search', {
 
         var cb = document.createElement('input');
         cb.type = 'checkbox';
+        cb.className = 'site-toggle';
         cb.dataset.favId = fav.id;
         cb.checked = selectedFavIds.has(fav.id);
 
@@ -429,88 +438,103 @@ registerPlugin('bookmark-search', {
       updateSelectionUI();
     });
 
-    // ── Save as new theme ────────────────────────────────────────────
-    bmSearchNewTheme.addEventListener('click', function() {
-      if (selectedFavIds.size === 0) return;
+    // Topic actions share the existing floating picker.
+    function openTopicPicker(anchor, title, build) {
+      if (!selectedFavIds.size) return;
+      if (actionPanel?.isConnected && anchor.getAttribute('aria-pressed') === 'true') { hideActionRows(); return; }
       hideActionRows();
-      var footer = bmSearchNewTheme.parentElement;
-      var row = document.createElement('div');
-      row.className = 'bm-search-save-row';
-      var nameInput = document.createElement('input');
-      nameInput.className = 'bm-search-save-input';
-      nameInput.placeholder = '輸入新頁籤名稱...';
-      var confirmBtn = document.createElement('button');
-      confirmBtn.className = 'bm-search-action-btn primary';
-      confirmBtn.textContent = '確定';
-      row.appendChild(nameInput);
-      row.appendChild(confirmBtn);
-      footer.appendChild(row);
-      nameInput.focus();
-
-      function doSave() {
-        var name = nameInput.value.trim();
-        if (!name) { showToast('請輸入頁籤名稱'); return; }
-        var bmData = window.bmGetData();
-        var newThemeId = 'theme_' + Date.now();
-        bmData.themes.push({ id: newThemeId, name: name, icon: '🔍' });
-        selectedFavIds.forEach(function(favId) {
-          var fav = bmData.favorites.find(function(f) { return f.id === favId; });
-          if (!fav) return;
-          if (!fav.themeIds) fav.themeIds = [];
-          if (fav.themeIds.indexOf(newThemeId) === -1) fav.themeIds.push(newThemeId);
-        });
-        window.bmSaveData();
-        closeSearch();
-        window.bmSetCurrentThemeId(newThemeId);
-        window.renderBookmarks();
-        showToast('已建立新頁籤「' + name + '」（' + selectedFavIds.size + ' 筆）');
-      }
-
-      confirmBtn.addEventListener('click', doSave);
-      nameInput.addEventListener('keydown', function(e) { if (e.key === 'Enter') doSave(); });
-    });
-
-    // ── Add to existing theme ────────────────────────────────────────
-    bmSearchAddExisting.addEventListener('click', function() {
-      if (selectedFavIds.size === 0) return;
-      hideActionRows();
-      var bmData = window.bmGetData();
-      var footer = bmSearchAddExisting.parentElement;
-      var row = document.createElement('div');
-      row.className = 'bm-search-save-row';
-      var sel = document.createElement('select');
-      sel.className = 'bm-search-theme-select';
-      bmData.themes.forEach(function(t) {
-        if (t.id === 'all') return;
-        var opt = document.createElement('option');
-        opt.value = t.id;
-        opt.textContent = (t.icon && !t.icon.startsWith('data:') ? t.icon + ' ' : '') + t.name;
-        sel.appendChild(opt);
+      if (!window.SitePicker?.panel) { showToast('浮動面板尚未載入'); return; }
+      actionPanel = window.SitePicker.panel(anchor, title, '<svg viewBox="0 0 24 24"><path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="7.5" cy="7.5" r="1"/></svg>', function(body, panel) {
+        panel.classList.add('bm-topic-picker');
+        panel.addEventListener('pickerclose', () => { if(actionPanel === panel) actionPanel = null; });
+        return build(body, panel);
       });
-      if (sel.options.length === 0) { showToast('尚無可用主題，請先新增'); return; }
-      var confirmBtn = document.createElement('button');
-      confirmBtn.className = 'bm-search-action-btn primary';
-      confirmBtn.textContent = '加入';
-      row.appendChild(sel);
-      row.appendChild(confirmBtn);
-      footer.appendChild(row);
-      sel.focus();
-
-      confirmBtn.addEventListener('click', function() {
-        var themeId = sel.value;
-        if (!themeId) return;
-        var added = 0;
-        selectedFavIds.forEach(function(favId) {
-          var fav = bmData.favorites.find(function(f) { return f.id === favId; });
-          if (!fav) return;
-          if (!fav.themeIds) fav.themeIds = [];
-          if (fav.themeIds.indexOf(themeId) === -1) { fav.themeIds.push(themeId); added++; }
-        });
-        window.bmSaveData();
-        closeSearch();
-        window.renderBookmarks();
-        var themeName = window.bmGetThemeName(themeId);
-        showToast('已加入「' + themeName + '」（' + added + ' 筆新增）');
+    }
+    function assignTopic(data, id) {
+      let added = 0;
+      selectedFavIds.forEach(favId => {
+        const fav = data.favorites.find(f => f.id === favId);
+        if (!fav) return;
+        if (!Array.isArray(fav.themeIds)) fav.themeIds = [];
+        if (!fav.themeIds.includes(id)) { fav.themeIds.push(id); added++; }
+      });
+      return added;
+    }
+    bmSearchNewTheme.addEventListener('click', function() {
+      openTopicPicker(this, '存為新主題', (body, panel) => {
+        const input = document.createElement('input');
+        input.className = 'bm-search-save-input'; input.placeholder = '輸入新主題名稱…';
+        const hint = document.createElement('small'); hint.textContent = '將已選取的 ' + selectedFavIds.size + ' 筆書籤加入新主題';
+        const error = document.createElement('small'); error.className = 'bm-topic-error'; error.setAttribute('aria-live','polite');
+        body.append(input,hint,error);
+        const ok = panel.querySelector('[data-ok]'); ok.textContent = '建立';
+        function validate() {
+          const name = input.value.trim();
+          const duplicate = window.bmGetData().themes.some(t => String(t.name).trim().toLowerCase() === name.toLowerCase());
+          error.textContent = name && duplicate ? '主題名稱已存在' : '';
+          ok.disabled = !name || duplicate; return !ok.disabled;
+        }
+        input.addEventListener('input',validate); validate(); queueMicrotask(()=>input.focus());
+        return () => {
+          if (!validate() || !selectedFavIds.size) return;
+          const data = window.bmGetData(), name = input.value.trim(), id = 'theme_' + Date.now();
+          data.themes.push({id,name,icon:'🔍'}); const added = assignTopic(data,id);
+          window.bmSaveData(); closeSearch(); window.bmSetCurrentThemeId(id); window.renderBookmarks();
+          showToast('已建立新主題「'+name+'」（'+added+' 筆）');
+        };
+      });
+    });
+    bmSearchAddExisting.addEventListener('click', function() {
+      openTopicPicker(this, '加入已有主題', (body,panel) => {
+        const themes = window.bmGetData().themes.filter(t=>!['all','__recent','__favorite'].includes(t.id));
+        panel.classList.add('bm-topic-multi');
+        const chosen = new Set();
+        const input = document.createElement('input'); input.className='bm-search-save-input'; input.placeholder='搜尋主題…';
+        const tools = document.createElement('div'); tools.className='bm-topic-tools';
+        const count = document.createElement('small'); count.setAttribute('aria-live','polite');
+        function tool(label, selected) {
+          const b=document.createElement('button'); b.type='button'; b.className='btn-quick';
+          window.SiteExportUI.quick(b, selected, label);
+          return b;
+        }
+        const all=tool('全選',true), none=tool('取消全選',false); tools.append(count,all,none);
+        const list = document.createElement('div'); list.className='bm-topic-list';
+        const items=document.createElement('div'); items.className='bm-topic-items'; list.append(items);
+        body.append(input,tools,list); const ok=panel.querySelector('[data-ok]');
+        const visible=()=>themes.filter(t=>String(t.name).toLowerCase().includes(input.value.trim().toLowerCase()));
+        let nice;
+        function sync(){
+          count.textContent='已選 '+chosen.size+' 個主題'; ok.textContent='加入主題 ('+chosen.size+')'; ok.disabled=!chosen.size;
+          const v=visible(); all.disabled=!v.length; none.disabled=!themes.length;
+          all.setAttribute('aria-pressed',String(themes.length>0&&themes.every(t=>chosen.has(t.id))));
+          none.removeAttribute('aria-pressed');
+          items.querySelectorAll('button').forEach(btn=>{const on=chosen.has(btn._topicId);btn.setAttribute('aria-pressed',String(on));btn.lastElementChild.textContent=on?'✓':'';});
+          nice?.updateScrollbar();
+        }
+        function render(){
+          items.replaceChildren();
+          visible().forEach(t=>{
+            const btn=document.createElement('button'); btn.type='button'; btn.className='bm-topic-option'; btn._topicId=t.id;
+            const ico=document.createElement('span'); if(window.BmIcons?.html) ico.innerHTML=window.BmIcons.html(t.icon||'📌'); else ico.textContent='📌';
+            const name=document.createElement('span'); name.textContent=t.name;
+            const check=document.createElement('span'); btn.append(ico,name,check);
+            btn.onclick=()=>{if(chosen.has(t.id))chosen.delete(t.id);else chosen.add(t.id);sync();}; items.append(btn);
+          });
+          if(!items.children.length) items.textContent='沒有符合的主題';
+          list.scrollTop=0; sync();
+        }
+        all.onclick=()=>{visible().forEach(t=>chosen.add(t.id));sync();};
+        none.onclick=()=>{chosen.clear();sync();};
+        input.oninput=render; render();
+        if(typeof NiceScroll==='function') nice=new NiceScroll(list);
+        panel.addEventListener('pickerclose',()=>nice?.destroy?.(),{once:true});
+        queueMicrotask(()=>{input.focus({preventScroll:true});nice?.updateScrollbar();});
+        return ()=>{
+          const data=window.bmGetData(); const ids=[...chosen].filter(id=>data.themes.some(t=>t.id===id));
+          if(!ids.length||!selectedFavIds.size)return;
+          const added=ids.reduce((n,id)=>n+assignTopic(data,id),0);
+          window.bmSaveData(); closeSearch(); window.renderBookmarks(); showToast('已加入 '+ids.length+' 個主題（'+added+' 筆新增）');
+        };
       });
     });
 

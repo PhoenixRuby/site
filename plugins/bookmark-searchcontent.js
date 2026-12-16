@@ -17,7 +17,7 @@ registerPlugin('bookmark-searchcontent', {
     var el = document.createElement('div');
     el.innerHTML =
       `<div class="bmsc-bg" id="bmscBg">
-        <header class="app-modal-header"><span class="app-modal-header-icon" aria-hidden="true">${resolveIcon('searchcontent')}</span><div class="app-modal-header-info"><h2 class="app-modal-header-title">搜尋備註內文</h2><p class="app-modal-header-subtitle">搜尋所有分類的書籤與筆記</p></div><button type="button" class="app-modal-header-close" id="bmscCollapse82" data-tooltip="收合搜尋結果" aria-label="收合搜尋結果">‹</button><button type="button" class="app-modal-header-close" id="bmscClose" aria-label="關閉">×</button></header>
+        <header class="app-modal-header"><span class="app-modal-header-icon" aria-hidden="true">${resolveIcon('searchcontent')}</span><div class="app-modal-header-info"><h2 class="app-modal-header-title">搜尋備註內文</h2><p class="app-modal-header-subtitle">搜尋所有分類的書籤與筆記</p></div><button type="button" class="app-modal-header-close" id="bmscClose" aria-label="關閉">×</button></header>
         <div class="bmsc-topbar bm-full-searchbar">
           <div class="bmsc-tag-wrap" id="bmscTagWrap">
             <input class="bmsc-input" id="bmscInput" placeholder="搜尋備註內文...">
@@ -41,7 +41,6 @@ registerPlugin('bookmark-searchcontent', {
     var bmscInput       = document.getElementById('bmscInput');
     var bmscCount       = document.getElementById('bmscCount');
     var bmscBody        = document.getElementById('bmscBody');
-    const collapse82=document.getElementById('bmscCollapse82');collapse82.onclick=()=>{const closed=bmscBody.classList.toggle('bmsc-collapsed82');collapse82.textContent=closed?'›':'‹';collapse82.dataset.tooltip=closed?'展開搜尋結果':'收合搜尋結果';collapse82.setAttribute('aria-expanded',String(!closed));};
     var bmscList        = document.getElementById('bmscList');
     const listStatus=document.getElementById('bmscListStatus'),docStatus=document.getElementById('bmscDocStatus');
     function updateDocStatus(fav,hit){docStatus.textContent=fav?`${hit?.lineNum?'第 '+hit.lineNum+' 行':hit?.label||''} ｜ 共 ${String(fav.content||'').split('\n').length} 行 ｜ ${String(fav.content||'').length.toLocaleString()} 字元 ｜ ${window.bmBookmarkType?.(fav)?.label||''}`:'尚未選取文件';}

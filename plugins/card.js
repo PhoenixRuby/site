@@ -154,7 +154,7 @@ registerPlugin('card', {
       li.dataset.tooltip='設定日期：'+item._passwordChangedAt+'\n有效天數：'+item._passwordValidityDays+' 天\n到期日期：'+info.end+'\n'+info.label;
     }
     function decorateExpiry(li, item) {
-      if (!expiryInfo(item._passwordChangedAt,item._passwordValidityDays)) return;
+      if (item._passwordExpiryEnabled===false || !expiryInfo(item._passwordChangedAt,item._passwordValidityDays)) return;
       expiryItems.set(li,item);
       li.classList.add('card-expiry-host','has-tooltip');
       updateExpiry(li,item);
@@ -1992,7 +1992,7 @@ registerPlugin('card', {
     function createItemRow(key, value, hidden, shareItemId, metadata = {}) {
       var row = document.createElement('div');
       row.className = 'cm-item-row';
-      if (hidden) row.classList.add('cm-item-hidden');
+      if (hidden || key === 'key' || key === 'totp' || key === 'recovery') row.classList.add('cm-item-hidden');
       const removeIcon = `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>`;
       row.innerHTML = `
         <button type="button" class="cm-btn cm-item-kind" aria-haspopup="dialog"></button>
@@ -2005,6 +2005,7 @@ registerPlugin('card', {
 
       const kindButton = row.querySelector('.cm-item-kind');
       row.dataset.kind = key || 'link';
+      row.dataset.cardHidden = String(Boolean(hidden));
       if (shareItemId) {
         row.dataset.shareItemId = shareItemId;
         row.dataset.shareItemKind = row.dataset.kind;
@@ -2100,40 +2101,99 @@ registerPlugin('card', {
       add.onclick=()=>{lines.push('');drawRecovery();list.lastElementChild?.querySelector('input').focus();syncRecovery();};
       const expiry = document.createElement('div');
       expiry.className='cm-expiry-editor';
-      expiry.innerHTML='<label>設定日期<input type="date" aria-label="設定日期"></label><label>有效天數<input type="number" min="1" max="36500" step="1" placeholder="天數"></label><div class="cm-expiry-result"><span>到期日期</span><div class="cm-expiry-result-box"><output>—</output><button type="button" class="cm-btn cm-expiry-clear" title="清除效期" aria-label="清除效期"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 3 7M3 5v7h7"/></svg></button></div></div>';
+      const calIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6m10-6v6M3 10h18"/></svg>';
+      const numIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8M8 11h2m4 0h2m-8 4h2m4 0h2m-8 4h2m4 0h2"/></svg>';
+      const tile=(name,kind)=>`<div class="cm-expiry-tile" data-tile="${kind}"><span>${name}</span><div class="cm-calendar"><div class="cm-calendar-head">—</div><div class="cm-calendar-window"><div class="cm-calendar-day">—</div></div><div class="cm-calendar-foot">—</div></div><div class="cm-calendar-tools"></div></div>`;
+      expiry.innerHTML='<div class="cm-expiry-heading"><strong>效期設定</strong><input type="checkbox" class="site-toggle" aria-label="啟用效期"></div>'+tile('設定日期','start')+tile('有效天數','days')+tile('到期日期','end')+`<div class="cm-expiry-band"><div class="cm-expiry-band-track">${['red','orange','yellow','green'].map(x=>`<span data-level="${x}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 4 4L19 6"/></svg></span>`).join('')}</div><div class="cm-expiry-band-labels"><span>3 天以下</span><span>4～7 天</span><span>8～14 天</span><span>15 天以上</span></div></div>`;
       row.append(expiry);
-      const [dateField,daysField]=expiry.querySelectorAll('input');
-      dateField.value=metadata._passwordChangedAt||''; daysField.value=metadata._passwordValidityDays||'';
-      row.readExpiry=()=>({date:dateField.value,days:daysField.value});
-      function drawExpiry(){const info=expiryInfo(dateField.value,daysField.value); expiry.dataset.state=info?.color||''; expiry.querySelector('output').textContent=info?info.end+' · '+info.label:'—'; expiry.querySelector('button').disabled=!dateField.value&&!daysField.value;}
-      const onExpiryDate = ()=>{if(dateField.value&&!daysField.value)daysField.value='90';drawExpiry();cardMark();};
-      dateField.addEventListener('input',onExpiryDate);
+      const startTile=expiry.querySelector('[data-tile=start]'), dayTile=expiry.querySelector('[data-tile=days]'), endTile=expiry.querySelector('[data-tile=end]');
+      startTile.querySelector('.cm-calendar-tools').innerHTML=`<button type="button" class="cm-calendar-pick" data-tooltip="設定日期" aria-label="設定日期">${calIcon}</button><input type="hidden">`;
+      dayTile.querySelector('.cm-calendar-tools').innerHTML=`<button type="button" class="cm-btn cm-calendar-key" data-tooltip="設定有效天數" aria-label="設定有效天數">${numIcon}</button><input type="hidden">`;
+      endTile.querySelector('.cm-calendar-tools').innerHTML='<output></output>';
+      const dateField=startTile.querySelector('input'),daysField=dayTile.querySelector('input');
+      dateField.value=metadata._passwordChangedAt||'';daysField.value=metadata._passwordValidityDays||'';
+      const enable=expiry.querySelector('.site-toggle');enable.checked=metadata._passwordExpiryEnabled!==false&&Boolean(dateField.value||daysField.value);row.readExpiry=()=>({date:dateField.value,days:daysField.value,enabled:enable.checked});
+      const DAY=86400000;let shown=null, timer=0;
+      function paint(tile,head,day,foot){tile.querySelector('.cm-calendar-head').textContent=head;tile.querySelector('.cm-calendar-day').textContent=day;tile.querySelector('.cm-calendar-foot').textContent=foot;}
+      function paintDate(tile,ms){if(ms===null){paint(tile,'—','—','—');return;}const d=new Date(ms);paint(tile,d.toISOString().slice(0,7).replace('-',' / '),String(d.getUTCDate()).padStart(2,'0'),'星期'+'日一二三四五六'[d.getUTCDay()]);}
+      function paintEnd(ms,dir=0){shown=ms;paintDate(endTile,ms);const now=new Date(),today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());const r=ms===null?null:(ms-today)/DAY;const level=r===null?'':r<=3?'red':r<=7?'orange':r<=14?'yellow':'green';expiry.dataset.state=level;endTile.querySelector('output').textContent=r===null?'—':r<0?'已過期 '+(-r)+' 天':r===0?'今日到期':'剩餘 '+r+' 天';expiry.querySelectorAll('.cm-expiry-band-track span').forEach(el=>el.classList.toggle('active',el.dataset.level===level));}
+      let rollToken=0;
+      function drawExpiry(animate=false){const token=++rollToken;clearTimeout(timer);const win=endTile.querySelector('.cm-calendar-window');win.querySelectorAll('.cm-roll-next').forEach(e=>e.remove());win.querySelector('.cm-calendar-day').getAnimations?.().forEach(a=>a.cancel());paintDate(startTile,dateField.value?Date.parse(dateField.value+'T00:00:00Z'):null);paint(dayTile,'DAYS',daysField.value||'—','天');const info=enable.checked?expiryInfo(dateField.value,daysField.value):null;const target=info?Date.parse(info.end+'T00:00:00Z'):null;expiry.dataset.enabled=String(enable.checked);expiry.querySelectorAll('.cm-calendar-tools button').forEach(b=>b.disabled=!enable.checked);if(!animate||shown===null||target===null||shown===target||matchMedia('(prefers-reduced-motion: reduce)').matches){paintEnd(target);return;}const dir=Math.sign(target-shown);if(Math.abs(target-shown)>30*DAY)paintEnd(target-dir*30*DAY);function step(){if(token!==rollToken||!expiry.isConnected)return;const next=shown+dir*DAY,old=win.querySelector('.cm-calendar-day'),incoming=old.cloneNode();incoming.classList.add('cm-roll-next');incoming.textContent=String(new Date(next).getUTCDate()).padStart(2,'0');win.append(incoming);const left=Math.abs(target-shown)/DAY,duration=left<=3?70+(3-left)*35:38;const opts={duration,easing:left<=3?'ease-out':'linear',fill:'both'};old.animate([{transform:'translateY(0)'},{transform:`translateY(${-dir*100}%)`}],opts);const anim=incoming.animate([{transform:`translateY(${dir*100}%)`},{transform:'translateY(0)'}],opts);anim.onfinish=()=>{if(token!==rollToken)return;old.getAnimations().forEach(a=>a.cancel());incoming.remove();paintEnd(next);if(shown!==target)requestAnimationFrame(step);};}requestAnimationFrame(step);}
+      const onExpiryDate=()=>{if(dateField.value&&!daysField.value)daysField.value='90';drawExpiry(true);cardMark();};
       dateField.addEventListener('change',onExpiryDate);
-      daysField.addEventListener('input',()=>{drawExpiry();cardMark();});
-      expiry.querySelector('button').onclick=()=>{dateField.value=daysField.value='';drawExpiry();cardMark();};
-      expiry.addEventListener('expirydaychange',drawExpiry);
+      enable.onchange=()=>{drawExpiry();cardMark();};
+      expiry.addEventListener('expirydaychange',()=>drawExpiry());
+      startTile.querySelector('button').onclick=()=>SiteCalendar.open(startTile.querySelector('button'),{value:dateField.value,onConfirm:v=>{dateField.value=v;onExpiryDate();}});
+      dayTile.querySelector('button').onclick=()=>SiteCalculator.open(dayTile.querySelector('button'),{value:daysField.value||90,min:1,max:999,onConfirm:v=>{daysField.value=String(v);if(!dateField.value){const d=new Date();dateField.value=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}drawExpiry(true);cardMark();}});
       drawExpiry();
+      const motion = document.createElement('div');
+      motion.className = 'cm-totp-motion';
+      motion.innerHTML = `<div class="cm-totp-option"><span>動畫效果</span><div class="site-switch" role="group" aria-label="動畫效果"><button type="button" data-value="slide"><span>滑動</span></button><button type="button" data-value="flip"><span>翻牌</span></button></div></div><div class="cm-totp-option cm-totp-direction"><span>翻牌方向</span><div class="site-switch" role="group" aria-label="翻牌方向"><button type="button" data-value="up"><span>↑ 向上</span></button><button type="button" data-value="down"><span>↓ 向下</span></button></div></div>`;
+      row.append(motion);
+      let effect = metadata._totpEffect === 'flip' ? 'flip' : 'slide';
+      let direction = metadata._totpDirection === 'up' ? 'up' : 'down';
+      let speed = metadata._totpSpeed == null ? 450 : Number(metadata._totpSpeed)>=50 ? Math.min(1500,Number(metadata._totpSpeed)) : Math.round(1300*Math.pow(.72,(Number(metadata._totpSpeed)||5)-1)/10)*10;
+      let stagger=Math.max(0,Math.min(1500,Number(metadata._totpStagger??100)||0));
+      let settingsOpen = false; let advancedOpen=false;
+      const gear = document.createElement('button'); gear.type='button'; gear.className='cm-btn cm-totp-gear'; gear.title='更多設定'; gear.setAttribute('aria-label',gear.title); gear.innerHTML='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/></svg>'; eye.before(gear);
+      motion.insertAdjacentHTML('beforeend', '<div class="cm-totp-option cm-totp-speed"><span>單次翻牌時間</span><span>快</span><input type="range" min="50" max="1500" step="10" aria-label="單次翻牌時間"><span>慢</span><output></output></div><div class="cm-totp-demo" hidden><div class="cm-totp-demo-board"></div><button type="button" class="cm-btn cm-totp-replay" data-tooltip="重播動畫" aria-label="重播動畫"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l12 7-12 7z"/></svg></button></div>');
+      const range=motion.querySelector('input'); range.value=speed;
+      const speedRow=motion.querySelector('.cm-totp-speed');motion.append(speedRow);
+      motion.insertAdjacentHTML('beforeend','<div class="cm-totp-option cm-totp-speed cm-totp-stagger"><span>翻牌錯開時間</span><input type="range" min="0" max="1500" step="5" aria-label="翻牌錯開時間"><output></output></div>');
+      const staggerRow=motion.querySelector('.cm-totp-stagger'), staggerRange=staggerRow.querySelector('input');staggerRange.value=stagger;staggerRange.oninput=()=>{stagger=Number(staggerRange.value);staggerRow.querySelector('output').textContent=stagger+' ms';cardMark();};staggerRange.onchange=()=>playDemo();
+      const demo=motion.querySelector('.cm-totp-demo');
+      const playDemo=()=>window.totpPreviewMotion?.(demo.querySelector(".cm-totp-demo-board"),direction,speed,effect,stagger);
+      range.oninput=()=>{speed=Number(range.value);motion.querySelector('output').textContent=speed+' ms';cardMark();};
+      const resetIcon='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 3 6.7M3 4v8h8"/></svg>';
+      function addTimeReset(container, field, value, label){
+        const btn=document.createElement('button');btn.type='button';btn.className='cm-btn cm-totp-time-reset';btn.dataset.tooltip=label;btn.setAttribute('aria-label',label);btn.innerHTML=resetIcon;container.append(btn);
+        const sync=()=>{btn.disabled=Number(field.value)===value;};
+        field.addEventListener('input',sync);btn.onclick=()=>{field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));};sync();
+      }
+      addTimeReset(speedRow,range,450,'恢復預設單次翻牌時間 450 ms');
+      addTimeReset(staggerRow,staggerRange,100,'恢復預設翻牌錯開時間 100 ms');
+      range.onchange=playDemo; demo.querySelector('button').onclick=playDemo;
+      gear.onclick=()=>{SiteTooltip?.hide();if(row.dataset.kind==='totp'){settingsOpen=!settingsOpen;drawMotion();if(settingsOpen)playDemo();return;}advancedOpen=!advancedOpen;updateAdvanced();};
+      const [effectSwitch, directionSwitch] = motion.querySelectorAll('.site-switch');
+      function drawMotion() {
+        effectControl.setValue(effect);
+        directionControl.setValue(direction);
+        motion.querySelector('.cm-totp-direction').hidden = effect !== 'flip';
+        motion.querySelector('.cm-totp-speed').hidden = effect !== 'flip'; staggerRow.hidden=effect!=='flip';staggerRow.querySelector('output').textContent=stagger+' ms'; demo.hidden=false; motion.querySelector('output').textContent=speed+' ms';
+        motion.hidden = row.dataset.kind !== 'totp' || !settingsOpen; gear.setAttribute('aria-expanded',String(settingsOpen));
+      }
+      const effectControl = SiteSwitch.bind(effectSwitch, effect, value => {
+        effect = value; drawMotion(); playDemo(); cardMark();
+      });
+      const directionControl = SiteSwitch.bind(directionSwitch, direction, value => {
+        direction = value; drawMotion(); playDemo(); cardMark();
+      });
+      row.readTotpMotion = () => ({effect,direction,speed,stagger});
+      drawMotion();
       const copy = row.querySelector('.cm-copy-item');
       copy.disabled = !input.value;
-      input.addEventListener('input', () => { copy.disabled = !input.value; });
+      input.addEventListener('input', () => { if(row.dataset.kind==='recovery'&&!advancedOpen){lines=[input.value];}copy.disabled = !input.value; });
       copy.addEventListener('click', async () => {
         try {
-          await navigator.clipboard.writeText(input.value);
+          await navigator.clipboard.writeText(row.dataset.kind==='recovery'?lines.filter(Boolean).join('\n'):input.value);
           showToast('已複製項目值');
         } catch (_) {
           showToast('無法複製項目值');
         }
       });
+      function updateAdvanced(){const k=row.dataset.kind;expiry.hidden=k!=='key'||!advancedOpen;editor.hidden=k!=='recovery'||!advancedOpen;row.classList.toggle('cm-recovery-expanded',k==='recovery'&&advancedOpen);gear.setAttribute('aria-expanded',String(k==='totp'?settingsOpen:advancedOpen));if(k==='recovery'){input.hidden=copy.hidden=eye.hidden=advancedOpen;if(advancedOpen)drawRecovery();else input.value=lines.filter(Boolean).join(' · ');copy.disabled=!lines.some(Boolean);}}
       function updateKind() {
         const current = row.dataset.kind;
         renderTypeChange(kindButton, key, current, false);
         input.placeholder = current === 'recovery' ? '備援碼，以逗號或空格分隔' : '值';
-        copy.hidden = current === 'recovery';
-        eye.hidden = current === 'recovery';
+        copy.hidden = false;
+        eye.hidden = false;
         row.querySelector(':scope > .cm-btn-danger').innerHTML = current === 'recovery' ? '×' : removeIcon;
-        input.hidden = current === 'recovery';
+        input.hidden = false;
         editor.hidden = current !== 'recovery';
         expiry.hidden = current !== 'key';
+        gear.hidden = !['totp','key','recovery'].includes(current); settingsOpen=false; advancedOpen=false; drawMotion(); gear.removeAttribute('title');gear.dataset.tooltip=current==='key'?'金鑰效期設定':current==='recovery'?'備援碼設定':'更多設定';updateAdvanced();
+        row.classList.toggle('cm-totp-row', current === 'totp');
         row.classList.toggle('cm-expiry-row',current==='key');
         row.classList.toggle('cm-recovery-row',current === 'recovery');
         if(current === 'recovery') drawRecovery();
@@ -2146,7 +2206,8 @@ registerPlugin('card', {
         openTypePicker(kindButton, key, row.dataset.kind, next => {
           if(next === 'recovery' && row.dataset.kind !== 'recovery') lines = input.value ? [input.value] : [];
           row.dataset.kind = next;
-          updateKind();
+          if(next==='key'||next==='totp') row.classList.add('cm-item-hidden');
+          updateKind(); updateEye();
           cardMark();
         });
       });
@@ -2184,7 +2245,7 @@ registerPlugin('card', {
         }
         const deleted = row.classList.toggle('cm-item-deleted');
         kindButton.disabled = input.disabled = eye.disabled = deleted;
-        editor.inert = expiry.inert = deleted;
+        editor.inert = expiry.inert = motion.inert = deleted; gear.disabled=deleted;
         copy.disabled = deleted || !input.value;
         if (deleted) remove.textContent = '復原';
         else remove.innerHTML = row.dataset.kind === 'recovery' ? '×' : removeIcon;
@@ -2460,9 +2521,15 @@ registerPlugin('card', {
           if (!value && key !== 'recovery' && !(expiry && (expiry.date || expiry.days))) return;
           const item = key === 'modal' ? { [value]: value, modal: value } : { [key]: key === 'recovery' ? JSON.stringify(row.readRecovery()) : value };
           if (key === 'recovery' && !row.readRecovery().length) return;
-          if (row.classList.contains('cm-item-hidden')) item._hidden = true;
+          if (['key','totp'].includes(key) ? row.dataset.cardHidden === 'true' : row.classList.contains('cm-item-hidden')) item._hidden = true;
           if (row.dataset.shareItemId && row.dataset.shareItemKind === key) item._cardShareItemId = row.dataset.shareItemId;
-          if(expiry) {const e=expiry; if(e.date)item._passwordChangedAt=e.date; if(Number.isInteger(Number(e.days))&&Number(e.days)>0&&Number(e.days)<=36500)item._passwordValidityDays=Number(e.days);}
+          if(expiry) {const e=expiry; if(!e.enabled)item._passwordExpiryEnabled=false; if(e.date)item._passwordChangedAt=e.date; if(Number.isInteger(Number(e.days))&&Number(e.days)>0&&Number(e.days)<=36500)item._passwordValidityDays=Number(e.days);}
+          if (key === 'totp') {
+            const m = row.readTotpMotion();
+            if (m.effect === 'flip') item._totpEffect = 'flip';
+            item._totpDirection = m.direction;
+            item._totpSpeed = m.speed; item._totpStagger=m.stagger;
+          }
           items.set(row, item);
         });
         groups.set(group, { name, items });
@@ -2533,7 +2600,8 @@ registerPlugin('card', {
               : '內容已變更';
             sections.修改.push({ path, detail });
           }
-          if(old._passwordChangedAt!==item._passwordChangedAt||old._passwordValidityDays!==item._passwordValidityDays) sections.修改.push({path,detail:'密碼效期已變更'});
+          if(old._totpEffect!==item._totpEffect||old._totpDirection!==item._totpDirection||old._totpSpeed!==item._totpSpeed||old._totpStagger!==item._totpStagger) sections.修改.push({path,detail:'TOTP 動畫設定已變更'});
+          if(old._passwordExpiryEnabled!==item._passwordExpiryEnabled||old._passwordChangedAt!==item._passwordChangedAt||old._passwordValidityDays!==item._passwordValidityDays) sections.修改.push({path,detail:'密碼效期已變更'});
           if (Boolean(old._hidden) !== Boolean(item._hidden)) {
             sections.修改.push({ path, detail: '顯示狀態：' + (old._hidden ? '隱藏 → 顯示' : '顯示 → 隱藏') });
           }

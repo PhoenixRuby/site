@@ -1443,3 +1443,80 @@ html.site-tooltip-ready .bm-find-inline [data-tooltip]::before,html.site-tooltip
 }
 .bm-find-inline .bm-find-controls65 :is(.bm-find-nav,.bm-find-results-toggle,.bm-find-close) svg{width:16px;height:16px;flex:none;display:block}
 .bm-find-inline .bm-note-search64 .bm-quick-field :is(.bm-note-submit64,.bm-history-toggle){max-width:30px;max-height:30px;line-height:1}
+
+/* 8.2.90: restore independent selection indicators. */
+.bm-viewbar :is(.bm-sort-panel,.bm-list-columns,.bm-switch-track){isolation:isolate;position:relative}
+.bm-viewbar :is(.bm-sort-indicator,.bm-column-indicator,.bm-switch-indicator){display:block!important;position:absolute;left:0;top:0;width:var(--bm-slide-w,34px);height:var(--bm-slide-h,34px);transform:translate(var(--bm-slide-x,0px),var(--bm-slide-y,0px))!important;transition:transform .28s cubic-bezier(.2,.8,.2,1),width .28s,height .28s;z-index:-1;pointer-events:none;background:var(--accent)}
+.bm-viewbar .bm-sort-panel button[data-sort][aria-pressed=true],.bm-viewbar .bm-list-columns button[data-count][aria-pressed=true],.bm-viewbar .bm-switch-track [data-mode][aria-pressed=true]{background:transparent!important;color:white!important}
+.bm-viewbar .bm-switch-track.pinned .bm-switch-indicator{display:none!important}
+.bm-viewbar .bm-switch-track.pinned [data-mode][aria-pressed=true]{background:var(--accent)!important}
+
+
+/* 8.2.91: selection fill belongs to the indicator, not the button. */
+.bm-viewbar :is(.bm-sort-indicator,.bm-column-indicator,.bm-switch-indicator){transition-duration:.4s; border-radius:8px;box-shadow:none;}
+.bm-viewbar .bm-view-controls :is(.bm-sort-panel [data-sort],.bm-list-columns [data-count],.bm-switch-track [data-mode])[aria-pressed=false]:not(:hover){background:transparent!important;color:var(--toggle-fg)!important;border-color:transparent!important;box-shadow:none!important;}
+.bm-viewbar .bm-view-controls :is(.bm-sort-panel [data-sort],.bm-list-columns [data-count],.bm-switch-track [data-mode])[aria-pressed=false]:hover{background:var(--toggle-hover-bg)!important;color:var(--toggle-hover-fg)!important;border-color:transparent!important;box-shadow:none!important;}
+.bm-viewbar .bm-view-controls :is(.bm-sort-panel [data-sort],.bm-list-columns [data-count],.bm-switch-track [data-mode])[aria-pressed=true]{background:transparent!important;color:var(--toggle-active-fg)!important;border-color:transparent!important;box-shadow:none!important;}
+.bm-viewbar .bm-sort-panel:has([data-sort][aria-pressed=true]:hover) .bm-sort-indicator,.bm-viewbar .bm-list-columns:has([data-count][aria-pressed=true]:hover) .bm-column-indicator,.bm-viewbar .bm-switch-track:has(>[data-mode][aria-pressed=true]:hover) .bm-switch-indicator{background:var(--toggle-active-hover-bg);}
+.bm-viewbar .bm-view-controls .bm-switch-track.pinned [data-mode][aria-pressed=true]{background:var(--toggle-active-bg)!important;}
+.bm-viewbar .bm-view-controls .bm-switch-track.pinned [data-mode][aria-pressed=true]:hover{background:var(--toggle-active-hover-bg)!important;}
+.bm-viewbar .bm-view-controls :is(.bm-sort-panel [data-sort],.bm-list-columns [data-count],.bm-switch-track [data-mode])[aria-pressed=true] [data-svgicon]{color:inherit!important;opacity:1!important;}
+
+/* 8.2.92: floating panels keep their own positioning context and content bounds. */
+.bm-viewbar .bm-independent-floating{position:fixed!important;max-width:var(--bm-popup-limit,calc(100vw - 16px))!important;box-sizing:border-box;right:auto!important;bottom:auto!important;margin:0!important;transform:none!important;transition:none!important;}
+.bm-viewbar .bm-independent-floating.bm-sort-panel{isolation:isolate;}
+.bm-viewbar .bm-independent-floating.bm-sort-panel::before,.bm-viewbar .bm-independent-floating.bm-sort-panel::after,.bm-viewbar .bm-independent-floating .bm-list-columns::before,.bm-viewbar .bm-independent-floating .bm-list-columns::after{display:none!important;}
+.bm-viewbar .bm-independent-floating .bm-list-columns{position:relative;max-width:100%;margin:0!important;flex-wrap:wrap;}
+.bm-viewbar .bm-sort-box:not(.open):not(.pinned) .bm-sort-indicator,.bm-viewbar .bm-switch-track:not(.columns-open):not(.pinned) .bm-column-indicator{visibility:hidden!important;}
+
+/* 8.2.93: keep expanded controls in header flow. */
+.bm-viewbar.bm-double{display:flex;flex-wrap:wrap;align-items:center;}
+.bm-viewbar.bm-double .bm-view-heading{flex:1 1 0;min-width:0;order:0;}
+.bm-viewbar.bm-double .bm-quick-search{order:5;flex:1 0 100%;width:100%;}
+.bm-viewbar.bm-double :is(.bm-ribbon-filter,.bm-sort-box,.bm-switch-track){flex:0 0 auto;max-width:100%;}
+.bm-viewbar.bm-double .bm-ribbon-filter{order:1;}
+.bm-viewbar.bm-double .bm-sort-box{order:2;}
+.bm-viewbar.bm-double .bm-switch-track{order:3;}
+.bm-viewbar.bm-flow-rows .bm-view-heading{flex:1 0 100%;}
+.bm-viewbar.bm-flow-rows :is(.bm-ribbon-filter,.bm-sort-box,.bm-switch-track){margin-left:auto;flex-wrap:wrap;max-width:100%;}
+.bm-viewbar.bm-flow-rows .bm-view-controls{display:flex;flex-direction:column;align-items:flex-end;width:100%;gap:6px;}
+.bm-viewbar.bm-flow-rows .bm-quick-search{flex:none;width:100%;}
+.bm-viewbar.bm-flow-rows :is(.bm-ribbon-panel,.bm-sort-panel,.bm-column-expand){max-width:100%;}
+
+/* Natural wrapping, including the first row beside the heading. */
+.bm-viewbar.bm-double.bm-flow-rows{justify-content:flex-end;}
+.bm-viewbar.bm-flow-rows .bm-view-controls{display:contents;}
+.bm-viewbar.bm-flow-rows .bm-view-heading{flex:1 0 auto;min-width:0;margin-right:auto;}
+.bm-viewbar.bm-flow-rows :is(.bm-ribbon-filter,.bm-sort-box,.bm-switch-track){margin-left:0;flex:0 0 auto;flex-wrap:nowrap;}
+.bm-viewbar.bm-double .bm-sort-box.bm-row-end::after{display:none!important;}
+.bm-viewbar.bm-double .bm-ribbon-filter.bm-row-start::before{display:none!important;}
+
+
+/* Preserve the animated bridge between selected search scopes. */
+.bm-viewbar .bm-quick-scopes button[data-scope]::after,.bm-result-header .bm-result-scopes button[data-scope]::after{content:""!important;position:absolute;left:100%;top:0;width:4px;height:100%;background:var(--accent);border:0;pointer-events:none}
+
+.bm-reader-list-search .bm-reader-search104{width:100%;height:auto;min-height:34px;gap:3px;padding:3px;border:1px solid var(--border);flex-wrap:wrap;background:var(--surface)}
+.bm-reader-search104 .bm-quick-tags{display:flex;flex:1 1 75px;max-width:none;flex-wrap:wrap;gap:3px;overflow:visible}
+.bm-reader-list-search .bm-reader-search104 input{border:0;background:transparent;box-shadow:none;min-width:48px;width:48px;padding:3px;min-height:26px}
+.bm-reader-search104 button{flex:none;font-size:12px;padding:3px 5px;min-height:26px;border-radius:5px}
+.bm-reader-search104 .bm-quick-tag{color:var(--accent);border:1px solid var(--accent);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bm-reader-search104 .bm-note-submit64 svg{width:18px;height:18px}
+
+/* Reader search: same palette and logic animation as the bookmark search. */
+.bm-reader-list-items.nice-scroll-container{position:relative;scrollbar-width:none;scrollbar-gutter:auto}
+.bm-reader-list-items.nice-scroll-container::-webkit-scrollbar{display:none}
+.bm-reader-list-search .bm-reader-search104{background:var(--surface);gap:4px;padding:3px;min-height:42px;align-items:center}
+.bm-reader-search104:focus-within{border-color:var(--accent)}
+.bm-reader-search104 button:not(.bm-quick-tag):not(.bm-quick-logic){appearance:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;min-height:30px;flex:0 0 30px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--text-dim);box-shadow:none}
+.bm-reader-search104 button:not(.bm-quick-tag):not(.bm-quick-logic):hover,.bm-reader-search104 button[aria-pressed=true]{background:var(--accent)!important;color:white!important}
+.bm-reader-search104 .bm-quick-logic[data-logic]{appearance:none;display:block;width:34px;height:16px;min-height:0;line-height:16px;padding:0;border:0;border-radius:5px;overflow:hidden;background:#638fa3;color:white;flex:none}
+.bm-reader-search104 .bm-quick-logic[data-logic=or]{background:#b28b69}
+.bm-reader-search104 .bm-quick-logic:hover{filter:brightness(1.15)}
+.bm-reader-search104 .bm-quick-tag{appearance:none;background:color-mix(in srgb,var(--accent) 15%,transparent);border:1px solid var(--accent);color:var(--accent);padding:2px 5px;min-height:22px;line-height:16px;border-radius:4px}
+.bm-reader-search104 .bm-quick-tag:hover{background:var(--accent);color:white}
+.bm-reader-search104 input:focus{outline:none;box-shadow:none!important}
+
+.bm-reader-search104 button:not(:disabled),.bm-reader-search104 button:not(:disabled) *{cursor:pointer}
+.bm-viewbar .bm-quick-search.open .bm-quick-scopes::after{display:none!important}
+.bm-reader-search104 button.bm-reader-clear106{width:20px;min-width:20px;flex:0 0 20px;padding:2px}
+.bm-reader-clear106 [data-svgicon]{width:16px;height:16px}

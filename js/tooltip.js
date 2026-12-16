@@ -14,6 +14,7 @@
   }
   function show(el){
     if(!eligible(el))return;
+    el.removeAttribute('title');
     if(!tip){tip=document.createElement('div');tip.className='site-tooltip';tip.setAttribute('role','tooltip');document.body.append(tip);}
     const host=el.closest('dialog[open]') || document.body;
     if(tip.parentNode!==host)host.append(tip);

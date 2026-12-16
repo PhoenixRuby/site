@@ -21,7 +21,7 @@ registerPlugin('img-export', {
           '<p id="isExpEmpty" role="status" hidden>找不到符合的母片</p>' +
         '</div>' +
         '<footer class="app-dialog-footer is-exp-footer"><button type="button" class="btn-reset" id="isExpCancel">取消</button>' +
-          '<label><input type="checkbox" id="isExpEncChk">加密匯出</label><button type="button" class="btn-confirm" id="isExpConfirm">匯出</button></footer>' +
+          '<label><input type="checkbox" class="site-toggle" id="isExpEncChk">加密匯出</label><button type="button" class="btn-confirm" id="isExpConfirm">匯出</button></footer>' +
       '</div></dialog>';
     document.body.appendChild(expWrap.firstElementChild);
 
@@ -38,9 +38,10 @@ registerPlugin('img-export', {
     let pendingEncryption = null;
 
     function updateSelection() {
+      const visibleStates=rows.filter(x=>!x.row.hidden).map(x=>x.checkbox.checked);selectAll.setAttribute('aria-pressed',String(visibleStates.length>0&&visibleStates.every(Boolean)));deselectAll.removeAttribute('aria-pressed');
       const selected = rows.filter(({ checkbox }) => checkbox.checked).length;
       count.textContent = '已選 ' + selected + ' / ' + rows.length + ' 組';
-      confirmBtn.textContent = (encrypt.checked ? '加密匯出 ' : '匯出 ') + selected + ' 組母片';
+      SiteExportUI.render(confirmBtn, {kind:'img', count:selected, encrypted:encrypt.checked});
       confirmBtn.disabled = !selected || Boolean(pendingEncryption);
     }
 
@@ -50,8 +51,9 @@ registerPlugin('img-export', {
       const found = rows.some(({ row }) => !row.hidden);
       empty.hidden = found;
       selectAll.disabled = deselectAll.disabled = !found;
-      selectAll.textContent = query ? '全選搜尋結果' : '全選';
-      deselectAll.textContent = query ? '取消選取搜尋結果' : '取消全選';
+      SiteExportUI.quick(selectAll, true, query ? '全選搜尋結果' : '全選');
+      SiteExportUI.quick(deselectAll, false, query ? '取消選取搜尋結果' : '取消全選');
+      const visibleStates=rows.filter(x=>!x.row.hidden).map(x=>x.checkbox.checked);selectAll.setAttribute('aria-pressed',String(visibleStates.length>0&&visibleStates.every(Boolean)));deselectAll.removeAttribute('aria-pressed');
     }
 
     function setMatchingSelection(checked) {
@@ -67,7 +69,7 @@ registerPlugin('img-export', {
       rows = stamps.map(stamp => {
         const row = document.createElement('label');
         row.className = 'is-popup-row';
-        row.innerHTML = '<input type="checkbox" checked><img class="is-popup-row-thumb" alt="" loading="lazy">' +
+        row.innerHTML = '<input type="checkbox" class="site-toggle" checked><img class="is-popup-row-thumb" alt="" loading="lazy">' +
           '<span class="is-popup-row-info"><span class="is-popup-row-name"></span><span class="is-popup-row-meta"></span></span>';
         const checkbox = row.querySelector('input');
         const image = row.querySelector('img');

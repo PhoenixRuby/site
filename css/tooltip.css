@@ -1,5 +1,5 @@
 .has-tooltip{position:relative;cursor:help;display:inline-block}
-.site-tooltip{position:fixed;z-index:2147483000;pointer-events:none;box-sizing:border-box;max-width:min(480px,calc(100vw - 24px));padding:8px 14px;border-radius:8px;background:var(--tip-bg,var(--tb-hint-bg));color:var(--hint-text);font:13px/1.4 system-ui,sans-serif;overflow-wrap:anywhere;white-space:pre-wrap;backdrop-filter:blur(1px);opacity:0;visibility:hidden;transition:opacity .18s,transform .18s,visibility .18s;transform:translateY(3px)}
+.site-tooltip{position:fixed;z-index:2147483647;pointer-events:none;box-sizing:border-box;max-width:min(480px,calc(100vw - 24px));padding:8px 14px;border-radius:8px;background:var(--tip-bg,var(--tb-hint-bg));color:var(--hint-text);font:13px/1.4 system-ui,sans-serif;overflow-wrap:anywhere;white-space:pre-wrap;backdrop-filter:blur(1px);opacity:0;visibility:hidden;transition:opacity .18s,transform .18s,visibility .18s;transform:translateY(3px)}
 .site-tooltip.visible{opacity:1;visibility:visible;transform:none}
 .site-tooltip::after{content:'';position:absolute;width:0;height:0;border:7px solid transparent}
 .site-tooltip[data-side=bottom]::after{bottom:100%;left:var(--tip-arrow);transform:translateX(-50%);border-bottom-color:var(--tip-bg,var(--tb-hint-bg))}
@@ -7,3 +7,9 @@
 .site-tooltip[data-side=left]::after{left:100%;top:var(--tip-arrow);transform:translateY(-50%);border-left-color:var(--tip-bg,var(--tb-hint-bg))}
 .site-tooltip[data-side=right]::after{right:100%;top:var(--tip-arrow);transform:translateY(-50%);border-right-color:var(--tip-bg,var(--tb-hint-bg))}
 @media(prefers-reduced-motion:reduce){.site-tooltip{transition:none}}
+/* Shared tooltip owns all button tooltips, including modal controls. */
+html.site-tooltip-ready button[data-tooltip]::before,html.site-tooltip-ready button[data-tooltip]::after{content:none!important;display:none!important}
+
+/* Search scope ::after is an animated selection bridge, not a tooltip. */
+html.site-tooltip-ready :is(.bm-quick-scopes,.bm-result-scopes,.bm-ribbon-panel,.bm-full-scopes) button[data-scope]:not(:last-child)::after{content:""!important;display:block!important;visibility:visible!important;opacity:1!important;position:absolute;left:100%;right:auto;top:0;bottom:auto;width:4px;height:100%;margin:0;padding:0;border:0;border-radius:0;background:var(--bm-join-color,var(--accent));transform:scaleX(0);transform-origin:left;transition:transform .16s;pointer-events:none;box-shadow:none;backdrop-filter:none}
+html.site-tooltip-ready :is(.bm-quick-scopes,.bm-result-scopes,.bm-ribbon-panel,.bm-full-scopes) button[data-scope][aria-pressed=true]:has(+button[data-scope][aria-pressed=true])::after{transform:scaleX(1)}

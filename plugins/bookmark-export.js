@@ -32,7 +32,7 @@ registerPlugin('bookmark-export', {
             <label><input type="radio" name="bmExportFormat" value="json" id="bmExportJson" checked> JSON</label>
             <label><input type="radio" name="bmExportFormat" value="html" id="bmExportHtml"> HTML</label>
           </fieldset>
-          <label class="bm-export-enc-row" id="bmExportEncRow"><input type="checkbox" id="bmExportEncChk">加密匯出</label>
+          <label class="bm-export-enc-row" id="bmExportEncRow"><input type="checkbox" class="site-toggle" id="bmExportEncChk">加密匯出</label>
           <button type="button" class="btn-confirm" id="bmExportConfirmBtn">匯出書籤</button>
           <button type="button" class="btn-confirm" id="bmExportDoneBtn" hidden>完成</button>
         </footer>
@@ -56,6 +56,16 @@ registerPlugin('bookmark-export', {
     const cancelBtn = document.getElementById('bmExportCancelBtn');
     const doneBtn = document.getElementById('bmExportDoneBtn');
     const resultText = document.getElementById('bmExportResult');
+    const formatSwitch = document.createElement('div');
+    formatSwitch.className = 'site-switch';
+    formatSwitch.setAttribute('role','group');
+    formatSwitch.setAttribute('aria-label','匯出格式');
+    formatSwitch.innerHTML = '<button type="button" data-value="json"><span>JSON</span></button><button type="button" data-value="html"><span>HTML</span></button>';
+    for (const radio of [jsonFormat, htmlFormat]) radio.closest('label').style.display = 'none';
+    formatRow.append(formatSwitch);
+    const formatControl = SiteSwitch.bind(formatSwitch,'json',value=>{
+      jsonFormat.checked = value === 'json'; htmlFormat.checked = value === 'html'; syncSelection();
+    });
     let exportSelections = [];
     let groups = [];
     let pendingEncryption = null;
@@ -74,14 +84,13 @@ registerPlugin('bookmark-export', {
         checkbox.indeterminate = visibleSelected > 0 && visibleSelected < visibleRows.length;
         countLabel.textContent = selected + ' / ' + rows.length + ' 已選';
       });
+      const visibleStates=groups.flatMap(g=>g.rows).filter(x=>!x.row.hidden).map(x=>x.input.checked);selectAll.setAttribute('aria-pressed',String(visibleStates.length>0&&visibleStates.every(Boolean)));deselectAll.removeAttribute('aria-pressed');
       const selected = exportSelections.filter(Boolean).length;
       count.textContent = '已選 ' + selected + ' / ' + exportSelections.length + ' 個書籤';
       const html = htmlFormat.checked;
       encryptRow.hidden = html;
       formatRow.disabled = !!pendingHtml || !!pendingEncryption;
-      confirmBtn.textContent = html
-        ? '匯出 ' + selected + ' 個書籤為 HTML' + (selected > 1 ? '（ZIP）' : '')
-        : (encrypt.checked ? '加密匯出 ' : '匯出 ') + selected + ' 個書籤';
+      SiteExportUI.render(confirmBtn, {kind:'bookmark', count:selected, format:html?'zip':'json', encrypted:!html && encrypt.checked});
       confirmBtn.disabled = !selected || !!pendingEncryption || !!pendingHtml;
     }
 
@@ -96,8 +105,8 @@ registerPlugin('bookmark-export', {
         matches += visible;
       });
       empty.hidden = matches > 0;
-      selectAll.textContent = query ? '全選搜尋結果' : '全選';
-      deselectAll.textContent = query ? '取消選取搜尋結果' : '取消全選';
+      SiteExportUI.quick(selectAll, true, query ? '全選搜尋結果' : '全選');
+      SiteExportUI.quick(deselectAll, false, query ? '取消選取搜尋結果' : '取消全選');
       selectAll.disabled = deselectAll.disabled = !matches;
       syncSelection();
     }
@@ -126,7 +135,7 @@ registerPlugin('bookmark-export', {
       list.replaceChildren();
       groups = [];
       const themeGroups = new Map(themes.filter(theme => theme.id !== 'all').map(theme => [
-        theme.id, { name: [theme.icon, theme.name].filter(Boolean).join(' '), entries: [] }
+        theme.id, { name: theme.name, icon: theme.icon, entries: [] }
       ]));
       const uncategorized = { name: '未分類', entries: [] };
       favorites.forEach((fav, index) => {
@@ -135,20 +144,20 @@ registerPlugin('bookmark-export', {
         memberships.forEach(group => group.entries.push({ fav, index }));
       });
 
-      [...themeGroups.values(), uncategorized].forEach(({ name, entries }, groupIndex) => {
+      [...themeGroups.values(), uncategorized].forEach(({ name, icon, entries }, groupIndex) => {
         if (!entries.length) return;
         const section = document.createElement('section');
         const rowsId = 'bmExportGroup' + groupIndex;
         section.className = 'bm-export-theme-section';
         section.innerHTML =
           '<div class="bm-export-theme-header"><button type="button" class="btn-quick bm-export-toggle" aria-expanded="true" aria-controls="' + rowsId + '">▾</button>' +
-          '<label><input type="checkbox"><span class="bm-export-theme-name"></span><span class="bm-export-theme-count"></span></label></div>' +
+          '<span class="bm-export-theme-name"></span><label class="bm-export-group-select"><span class="bm-export-theme-count"></span><input type="checkbox" class="site-toggle" aria-label="選取整個分類" data-tooltip="選取整個分類"></label></div>' +
           '<div class="bm-export-items" id="' + rowsId + '"></div>';
         const toggle = section.querySelector('button');
         const checkbox = section.querySelector('input');
         const items = section.querySelector('.bm-export-items');
         const countLabel = section.querySelector('.bm-export-theme-count');
-        section.querySelector('.bm-export-theme-name').textContent = name;
+        const label=section.querySelector('.bm-export-theme-name'); label.textContent=name; if(icon&&window.BmIcons) label.insertAdjacentHTML('afterbegin',window.BmIcons.html(icon));
         toggle.setAttribute('aria-label', '展開或收合 ' + name);
         const group = { section, items, toggle, checkbox, countLabel, expanded: true, searchExpanded: true };
         toggle.addEventListener('click', () => {
@@ -167,7 +176,7 @@ registerPlugin('bookmark-export', {
           const row = document.createElement('div');
           row.className = 'bm-export-item';
           row.innerHTML =
-            '<label><input type="checkbox"><span class="bm-export-item-body"><span class="bm-export-item-heading"><span class="bm-export-item-name"></span><span class="bm-export-item-type"></span></span></span></label>';
+            '<label><input type="checkbox" class="site-toggle"><span class="bm-export-item-body"><span class="bm-export-item-heading"><span class="bm-export-item-name"></span><span class="bm-export-item-type"></span></span></span></label>';
           const input = row.querySelector('input');
           const isNote = Boolean(fav.content) || !fav.url;
           const typeLabel = isNote ? '筆記' : '網址';
@@ -282,6 +291,7 @@ registerPlugin('bookmark-export', {
       exportSelections = bmData.favorites.map(() => true);
       search.value = '';
       jsonFormat.checked = true;
+      formatControl.setValue('json');
       showResult('');
       renderExportList(bmData);
       list.scrollTop = 0;

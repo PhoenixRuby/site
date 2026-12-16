@@ -171,3 +171,7 @@ html[data-theme="system"] :is(#bmscBg,#bmSearchBg) .bm-quick-logic:hover{filter:
 :is(#bmscBg,#bmSearchBg) .bm-full-scopes button[data-scope][aria-pressed=true]:not(:disabled):hover{background:color-mix(in srgb,var(--accent) 88%,#000);color:white}
 .bmsc-group-title.active{background:var(--surface2)}
 .bmsc-body.bmsc-collapsed82 .bmsc-list-wrap,.bmsc-body.bmsc-collapsed82 .bmsc-splitter{display:none}
+
+#bmscCount{display:none!important}
+.bm-history-panel.nice-scroll-container{overflow-y:auto;scrollbar-width:none}
+.bm-history-panel.nice-scroll-container::-webkit-scrollbar{display:none}

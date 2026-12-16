@@ -33,3 +33,7 @@
 .export-modal [hidden]{display:none}
 #exportModalBg .app-dialog-footer{flex-wrap:wrap}
 #exportModalBg .app-dialog-footer > .btn-confirm{margin-inline-start:auto}
+
+.card-export-extras .export-extra-icon{display:grid;place-items:center;flex:0 0 22px;color:var(--muted)}
+.card-export-extras input:checked + .export-extra-icon{color:var(--accent)}
+.card-export-extras .export-extra-icon svg{width:20px;height:20px}

@@ -196,6 +196,8 @@
       removeDialog();
       switchMode(viewMode);
     });
+      { const root = bg.querySelector('.setting-segments'); root.classList.add('site-switch','setting-choice-switch'); root.querySelectorAll('button').forEach(b=>{b.dataset.value=b.dataset.align; if(!b.querySelector('span')){const span=document.createElement('span');span.textContent=b.textContent;b.replaceChildren(span);}}); const control=SiteSwitch.bind(root,pendingAlign);  }
+      { const root = bg.querySelector('.setting-themes'); root.classList.add('site-switch','setting-choice-switch'); root.querySelectorAll('button').forEach(b=>{b.dataset.value=b.dataset.theme; if(!b.querySelector('span')){const span=document.createElement('span');span.textContent=b.textContent;b.replaceChildren(span);}}); const control=SiteSwitch.bind(root,pendingTheme);  }
     sync();
     ModalManager.showDialog(bg, closeSettings);
   }

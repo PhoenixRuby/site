@@ -148,6 +148,7 @@
         this.draft.overflow = button.dataset.of;
         this.refreshSettings();
       }));
+      { const root = dialog.querySelector('.bookmark-setting-overflow'); root.classList.add('site-switch','setting-choice-switch'); root.querySelectorAll('button').forEach(b=>{b.dataset.value=b.dataset.of; if(!b.querySelector('span')){const span=document.createElement('span');span.textContent=b.textContent;b.replaceChildren(span);}}); const control=SiteSwitch.bind(root,this.draft?.overflow ?? normalize({}).overflow); const refresh=this.refreshSettings; this.refreshSettings=()=>{refresh();control.setValue(this.draft.overflow);}; }
       const close = () => {
         if (!changed()) { dialog.close(); return; }
         const discard = () => { dialog.close(); this.draft = { ...this.baseline }; this.refreshSettings(); };

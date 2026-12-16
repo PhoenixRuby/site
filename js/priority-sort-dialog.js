@@ -14,8 +14,8 @@ var sortWrapper = document.createElement('div');
       '</header>' +
       '<div class="app-dialog-body">' +
       '<div class="priority-sort-panels">' +
-        '<section class="priority-sort-panel"><div class="priority-sort-panel-head"><strong>' + options.availableLabel + ' <span id="sortDialogAvailableCount"></span></strong><input id="sortDialogSearch" type="search" placeholder="' + options.searchLabel + '…" aria-label="搜尋' + options.availableLabel + '"></div><div class="priority-sort-items" id="sortDialogAvailable"></div><div class="priority-sort-panel-tools"><button type="button" class="btn-quick" id="sortDialogSelectAll">全部加入 →</button></div></section>' +
-        '<section class="priority-sort-panel priority-sort-priority-panel"><div class="priority-sort-panel-head"><strong>優先排序 <span id="sortDialogSelectedCount"></span></strong><span class="priority-sort-head-note" id="sortDialogMode" aria-live="polite">自訂排序</span></div><div class="priority-sort-items priority-sort-priority" id="sortDialogPriority"></div><div class="priority-sort-panel-tools priority-sort-panel-tools-priority"><button type="button" class="btn-quick" id="sortDialogByTitle">A→Z ' + options.titleLabel + '</button><button type="button" class="btn-quick" id="sortDialogByUrl">A→Z ' + options.secondaryLabel + '</button><button type="button" class="btn-quick" id="sortDialogRemoveAll">← 全部移出</button></div></section>' +
+        '<section class="priority-sort-panel"><div class="priority-sort-panel-head"><strong>' + options.availableLabel + ' <span id="sortDialogAvailableCount"></span></strong><input id="sortDialogSearch" type="search" placeholder="' + options.searchLabel + '…" aria-label="搜尋' + options.availableLabel + '"></div><div class="priority-sort-items" id="sortDialogAvailable"></div><div class="priority-sort-panel-tools"><button type="button" class="btn-quick" id="sortDialogSelectAll"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 5 7 7-7 7m7-14 7 7-7 7"/></svg></button></div></section>' +
+        '<section class="priority-sort-panel priority-sort-priority-panel"><div class="priority-sort-panel-head"><strong>優先排序 <span id="sortDialogSelectedCount"></span></strong><span class="priority-sort-head-note" id="sortDialogMode" aria-live="polite">自訂排序</span></div><div class="priority-sort-items priority-sort-priority" id="sortDialogPriority"></div><div class="priority-sort-panel-tools priority-sort-panel-tools-priority"><button type="button" class="btn-quick site-export-quick" id="sortDialogCustom" data-tooltip="自訂排序" aria-label="自訂排序"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h12M9 12h12M9 19h12M3 4h2v4M3 11h2l-2 4h2M3 18h2v4H3"/></svg></button><div class="site-switch priority-sort-switch" id="sortDialogDirection"><button type="button" data-value="asc" data-tooltip="升冪排序" aria-label="升冪排序"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3v18m-3-3 3 3 3-3 M12 10l4-7 4 7m-6-3h4m-6 7h8l-8 7h8"/></svg></span></button><button type="button" data-value="desc" data-tooltip="降冪排序" aria-label="降冪排序"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V3M2 6l3-3 3 3 M12 10l4-7 4 7m-6-3h4m-6 7h8l-8 7h8"/></svg></span></button></div><div class="site-switch priority-sort-switch" id="sortDialogField"><button type="button" data-value="title" data-tooltip="依標題排序" aria-label="依標題排序"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14M12 5v14"/></svg></span></button><button type="button" data-value="secondary" data-tooltip="依第二欄排序" aria-label="依第二欄排序"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13l4-4m-6 7-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m2 10a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2"/></svg></span></button></div><button type="button" class="btn-quick" id="sortDialogRemoveAll"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 5-7 7 7 7m-7-14-7 7 7 7"/></svg></button></div></section>' +
       '</div>' +
       '</div>' +
       '<footer class="app-dialog-footer">' +
@@ -36,15 +36,24 @@ var sortWrapper = document.createElement('div');
   var edited = false;
   var sortMode = 'custom';
   var modeEl = find('Mode');
-  var titleBtn = find('ByTitle');
-  var urlBtn = find('ByUrl');
+  var direction = 'asc', field = 'title';
+  const dirSwitch = SiteSwitch.bind(find('Direction'), direction, v => { direction=v; sortByField(field); });
+  if(options.formatLabel){
+    const b=document.createElement('button');b.type='button';b.dataset.value='format';b.dataset.tooltip='依'+options.formatLabel+'排序';b.setAttribute('aria-label',b.dataset.tooltip);
+    const span=document.createElement('span');span.innerHTML=resolveIcon('ext-file');b.append(span);find('Field').append(b);find('Field').classList.add('priority-sort-three');
+  }
+  if(options.ribbonLabel){const b=document.createElement('button');b.type='button';b.dataset.value='ribbon';b.dataset.tooltip='依緞帶排序';b.setAttribute('aria-label',b.dataset.tooltip);const span=document.createElement('span');span.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';b.append(span);find('Field').append(b);find('Field').classList.add('priority-sort-four');}
+  const fieldSwitch = SiteSwitch.bind(find('Field'), field, v => { field=v; sortByField(field); });
+  const secondaryButton=find('Field').querySelector('[data-value="secondary"]');
+  secondaryButton.dataset.tooltip='依'+options.secondaryLabel+'排序'; secondaryButton.setAttribute('aria-label',secondaryButton.dataset.tooltip);
+  if(options.secondaryIcon) secondaryButton.firstElementChild.innerHTML=resolveIcon(options.secondaryIcon);
+  for(const [id,label] of [['SelectAll','全部加入'],['RemoveAll','全部移出']]) {const b=find(id);b.classList.add('site-export-quick');b.dataset.tooltip=label;b.setAttribute('aria-label',label);}
   function setSortMode(mode) {
-    sortMode = mode;
-    modeEl.textContent = mode === 'title' ? 'A→Z ' + options.titleLabel + '排序' : mode === 'secondary' ? 'A→Z ' + options.secondaryLabel + ' 排序' : '自訂排序';
-    titleBtn.classList.toggle('priority-sort-mode-active', mode === 'title');
-    urlBtn.classList.toggle('priority-sort-mode-active', mode === 'secondary');
-    titleBtn.setAttribute('aria-pressed', String(mode === 'title'));
-    urlBtn.setAttribute('aria-pressed', String(mode === 'secondary'));
+    sortMode=mode;
+    find('Custom').setAttribute('aria-pressed',String(mode==='custom'));
+    dirSwitch.setValue(mode==='custom'?null:direction);
+    fieldSwitch.setValue(mode==='custom'?null:field);
+    modeEl.textContent=mode==='custom'?'自訂排序':(direction==='asc'?'升冪 ':'降冪 ')+(mode==='title'?options.titleLabel:mode==='format'?options.formatLabel:mode==='ribbon'?options.ribbonLabel:options.secondaryLabel)+'排序';
   }
   var dragItem = null;
   var dragBefore = true;
@@ -152,6 +161,26 @@ var sortWrapper = document.createElement('div');
       el.addEventListener('dragend', finishDrag);
       el.addEventListener('keydown', function(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); addItem(idx); } });
     }
+    if (Object.prototype.hasOwnProperty.call(item,'cardIcon')) {
+      const info = el.querySelector('.priority-sort-info');
+      const placeholder = () => { const node = document.createElement('span'); node.className = 'icon-pic priority-sort-card-icon card-icon-placeholder'; node.innerHTML = resolveIcon('card', '#808080', 28); return node; };
+      const src = resolveIconSrc(item.cardIcon);
+      if (src) { const img = document.createElement('img'); img.className='icon-pic priority-sort-card-icon'; img.alt=''; img.onerror=()=>img.replaceWith(placeholder()); img.src=src; info.before(img); }
+      else info.before(placeholder());
+      const marks = info.querySelector('.priority-sort-url'); marks.classList.add('export-item-mark'); marks.replaceChildren();
+      const addMark=(value,cls,attr)=>{if(!value)return;const tag=document.createElement('span');tag.className=cls;tag.dataset[attr]=value;tag.textContent=value;marks.append(tag);};
+      addMark(item.cardType,'sort-type','type');
+      item.groups.forEach(value=>addMark(value,'sort-icon','area'));
+      item.modules.forEach(value=>addMark(value,'sort-icon','area'));
+    }
+    if(item.thumbnail || item.typeIcon) {
+      const info=el.querySelector('.priority-sort-info');
+      const icon=document.createElement(item.thumbnail?'img':'span');icon.className='priority-sort-preview';
+      if(item.thumbnail){icon.src=item.thumbnail;icon.alt='';icon.onerror=()=>icon.hidden=true;}else{icon.innerHTML=resolveIcon(item.typeIcon);icon.style.color=item.typeColor||'';}
+      info.before(icon);
+      if(item.tags){const line=info.querySelector('.priority-sort-url');line.replaceChildren();line.classList.add('priority-sort-tags');for(const tag of item.tags){const t=document.createElement('span');t.textContent=tag;line.append(t);}if(item.tags.length)line.dataset.tooltip=item.tags.join(' · ');}
+    }
+    if(item.ribbon){const colors={yellow:"#d6a522",red:"#d95b65",blue:"#439bd8",green:"#48ae80",purple:"#9a75d0",orange:"#e38e46",gray:"#929aa5"};const mark=document.createElement("span");mark.className="priority-sort-ribbon";const fabric=document.createElement("span");fabric.className="site-ribbon-fabric";fabric.dataset.ribbonColor=item.ribbonColor;fabric.style.setProperty("--ribbon-color",colors[item.ribbonColor]||colors.yellow);mark.append(fabric);el.querySelector(".priority-sort-info").append(mark);}
     return el;
   }
   function renderSortList() {
@@ -161,11 +190,12 @@ var sortWrapper = document.createElement('div');
     var remaining = order.filter(function(idx) { return pendingOrder.indexOf(idx) === -1; });
     remaining.filter(function(idx) {
       var item = items[idx];
-      return !query || ((item.title || '') + ' ' + (item.secondary || '')).toLocaleLowerCase().includes(query);
+      return !query || ((item.title || '') + ' ' + (item.secondary || '') + ' ' + [item.typeLabel,...(item.tags||[]),item.cardType,...(item.groups||[]),...(item.modules||[])].filter(Boolean).join(' ')).toLocaleLowerCase().includes(query);
     }).forEach(function(idx) { availableEl.appendChild(makeRow(idx, -1, false, query)); });
     pendingOrder.forEach(function(idx, pos) { priorityEl.appendChild(makeRow(idx, pos, true)); });
     if (!availableEl.children.length) availableEl.innerHTML = '<div class="priority-sort-empty">' + (remaining.length ? '沒有符合的項目' : '已全部加入右側') + '</div>';
     if (!pendingOrder.length) priorityEl.innerHTML = '<div class="priority-sort-empty">點選左側項目加入此處</div>';
+    find('SelectAll').disabled=!remaining.length;find('RemoveAll').disabled=!pendingOrder.length;
     find('AvailableCount').textContent = '(' + remaining.length + ')';
     find('SelectedCount').textContent = '(' + pendingOrder.length + ')';
   }
@@ -199,15 +229,21 @@ var sortWrapper = document.createElement('div');
   function sortByField(field) {
     if (pendingOrder.length < 2) { setSortMode(field); renderSortList(); return; }
     var sorted = pendingOrder.slice().sort(function(a, b) {
+      if (field === 'secondary' && 'iconSortKey' in items[a] && 'iconSortKey' in items[b]) {
+        const ak = items[a].iconSortKey, bk = items[b].iconSortKey;
+        if (ak !== bk) return (ak < bk ? -1 : 1) * (direction === 'asc' ? 1 : -1);
+        return String(items[a].title || '').localeCompare(String(items[b].title || ''), undefined, {numeric:true,sensitivity:'base'});
+      }
+      if(field==='ribbon'){const diff=Number(!!items[b].ribbon)-Number(!!items[a].ribbon);return diff*(direction==='asc'?1:-1)||String(items[a].title||'').localeCompare(String(items[b].title||''),undefined,{numeric:true,sensitivity:'base'});}
       var av = String(items[a][field] || '');
       var bv = String(items[b][field] || '');
       // Empty values (e.g. notes without a URL) always sort after populated values.
       if (!av && bv) return 1;
       if (av && !bv) return -1;
       var compared = av.localeCompare(bv, undefined, { numeric: true, sensitivity: 'base' });
-      if (compared !== 0) return compared;
+      if (compared !== 0) return compared * (direction==='asc'?1:-1);
       // Deterministic secondary key when URLs are equal or both empty.
-      if (field === 'secondary') return String(items[a].title || '').localeCompare(String(items[b].title || ''), undefined, { numeric: true, sensitivity: 'base' });
+      if (field === 'secondary' || field === 'format') return String(items[a].title || '').localeCompare(String(items[b].title || ''), undefined, { numeric: true, sensitivity: 'base' });
       return 0;
     });
     var changed = !sorted.every(function(idx, i) { return idx === pendingOrder[i]; });
@@ -243,6 +279,7 @@ var sortWrapper = document.createElement('div');
   // ── Open ──────────────────────────────────────────────────────
   function openSort() {
     if (sortDialogModalBg.open) return;
+    if(options.getTitle) sortTitle.textContent=options.getTitle();
     items = options.getItems();
     if (items.length < 2) { showToast(options.insufficient); return; }
 
@@ -250,6 +287,7 @@ var sortWrapper = document.createElement('div');
     order = items.map(function(_, i) { return i; });
     pendingOrder = [];
     finishDrag();
+    direction='asc';field='title';
     setSortMode('custom');
     searchEl.value = '';
     edited = false;
@@ -264,10 +302,10 @@ var sortWrapper = document.createElement('div');
   find('CloseBtn').addEventListener('click', closeSort);
   find('SelectAll').addEventListener('click', selectAll);
   find('RemoveAll').addEventListener('click', removeAll);
-  find('ByTitle').addEventListener('click', function() { sortByField('title'); });
-  find('ByUrl').addEventListener('click', function() { sortByField('secondary'); });
+  find('Custom').addEventListener('click',()=>{setSortMode('custom');renderSortList();});
   find('Reset').addEventListener('click', resetOrder);
   find('Apply').addEventListener('click', applyOrder);
 
+  sortDialogModalBg.addEventListener('close',()=>window.SiteTooltip?.hide());
   return openSort;
 }

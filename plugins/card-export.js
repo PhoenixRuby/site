@@ -34,15 +34,15 @@ registerPlugin('card-export', {
             <p id="exportEmpty" role="status" hidden>找不到符合的站台</p>
             <section class="card-export-extras" aria-label="附加備份">
               <h3>附加備份</h3>
-              <label class="export-enc-row"><input type="checkbox" id="exportGuideChk" checked><span>全部 Guide 手冊<small>含所有設定組與章節</small></span></label>
-              <label class="export-enc-row"><input type="checkbox" id="exportChatChk" checked><span>全部 Chat 設定<small>含 IV、裝置資訊與自動時間設定</small></span></label>
-              <label class="export-enc-row"><input type="checkbox" id="exportCryptoChk" checked><span>全部 Crypto 設定<small>含所有設定卡片、金鑰與 Nonce</small></span></label>
+              <label class="export-enc-row"><input type="checkbox" class="site-toggle" id="exportGuideChk" checked><span class="export-extra-icon" aria-hidden="true">${resolveIcon('book')}</span><span>全部 Guide 手冊<small>含所有設定組與章節</small></span></label>
+              <label class="export-enc-row"><input type="checkbox" class="site-toggle" id="exportChatChk" checked><span class="export-extra-icon" aria-hidden="true">${resolveIcon('chat')}</span><span>全部 Chat 設定<small>含 IV、裝置資訊與自動時間設定</small></span></label>
+              <label class="export-enc-row"><input type="checkbox" class="site-toggle" id="exportCryptoChk" checked><span class="export-extra-icon" aria-hidden="true">${resolveIcon('crypto')}</span><span>全部 Crypto 設定<small>含所有設定卡片、金鑰與 Nonce</small></span></label>
             </section>
           </div>
           <footer class="app-dialog-footer">
             <p id="exportSummary" aria-live="polite"></p>
             <button class="btn-reset" id="exportCancelBtn">取消</button>
-            <label class="export-enc-row"><input type="checkbox" id="exportEncChk">加密匯出</label>
+            <label class="export-enc-row"><input type="checkbox" class="site-toggle" id="exportEncChk">加密匯出</label>
             <button class="btn-confirm" id="exportConfirmBtn">匯出所選</button>
             <button class="btn-confirm" id="exportDoneBtn" hidden>完成</button>
           </footer>
@@ -91,6 +91,7 @@ registerPlugin('card-export', {
 
     // ── Render ────────────────────────────────
     function updateSelection() {
+      const visibleStates=rows.filter(x=>!x.row.hidden).map(x=>x.checkbox.checked);selectAll.setAttribute('aria-pressed',String(visibleStates.length>0&&visibleStates.every(Boolean)));deselectAll.removeAttribute('aria-pressed');
       const count = exportSelections.filter(Boolean).length;
       const contents = [];
       if (count) contents.push(count + ' 張站台卡片');
@@ -99,7 +100,7 @@ registerPlugin('card-export', {
       if (cryptoBackup.checked) contents.push('全部 Crypto 設定');
       document.getElementById('exportCount').textContent = '已選 ' + count + ' / ' + rows.length + ' 張';
       document.getElementById('exportSummary').textContent = contents.join(' · ') || '尚未選取匯出項目';
-      exportBtn.textContent = (encrypt.checked ? '加密匯出' : '匯出') + (count ? ' ' + count + ' 張卡片' : '備份');
+      SiteExportUI.render(exportBtn, {kind:'card', count, encrypted:encrypt.checked, extras:[...(guide.checked?[['book','包含全部 Guide 手冊']]:[]), ...(chat.checked?[['chat','包含全部 Chat 設定']]:[]), ...(cryptoBackup.checked?[['crypto','包含全部 Crypto 設定']]:[])]});
       exportBtn.disabled = !contents.length;
     }
 
@@ -109,8 +110,9 @@ registerPlugin('card-export', {
       const matches = rows.some(({ row }) => !row.hidden);
       empty.hidden = matches;
       selectAll.disabled = deselectAll.disabled = !matches;
-      selectAll.textContent = query ? '全選搜尋結果' : '全選';
-      deselectAll.textContent = query ? '取消選取搜尋結果' : '取消全選';
+      SiteExportUI.quick(selectAll, true, query ? '全選搜尋結果' : '全選');
+      SiteExportUI.quick(deselectAll, false, query ? '取消選取搜尋結果' : '取消全選');
+      const visibleStates=rows.filter(x=>!x.row.hidden).map(x=>x.checkbox.checked);selectAll.setAttribute('aria-pressed',String(visibleStates.length>0&&visibleStates.every(Boolean)));deselectAll.removeAttribute('aria-pressed');
     }
 
     function renderExportList() {
@@ -126,7 +128,7 @@ registerPlugin('card-export', {
         }));
         const escape = AppUtils.escHtml;
         row.innerHTML = `
-          <input type="checkbox" checked>
+          <input type="checkbox" class="site-toggle" checked>
           <img class="icon-pic" alt="" src="${escape(resolveIconSrc(item.icon))}" onerror="this.hidden=true">
           <span class="export-item-body">
             <span class="export-item-name">${escape(item.title)}</span>

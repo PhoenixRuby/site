@@ -1,0 +1,60 @@
+/* Opt-in shared binary switch; existing controls are unaffected. */
+.site-switch.site-switch {display:flex;position:relative;isolation:isolate;overflow:hidden;flex:none;gap:0;padding:0;width:118px;box-sizing:border-box;border:1px solid var(--border);border-radius:6px;}
+.site-switch.site-switch > .site-switch-thumb {display:block;position:absolute;inset:0 auto 0 0;width:50%;height:100%;min-width:0;max-width:none;background:var(--accent);pointer-events:none;z-index:0;transform:translateX(var(--switch-position,0%));transition:transform 280ms cubic-bezier(.25,.8,.25,1);will-change:transform;}
+.site-switch.site-switch > button[data-value] {position:relative;z-index:1;display:grid;place-items:center;flex:1 1 50%!important;width:50%!important;min-width:0;height:28px;padding:0;border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;color:var(--text)!important;white-space:nowrap;cursor:pointer;transition:color 240ms ease;}
+.site-switch.site-switch > button[data-value][aria-pressed=true] {color:#fff!important;}
+.site-switch.site-switch > button[data-value]:focus-visible {outline:2px solid currentColor;outline-offset:-3px;}
+
+.site-switch.site-switch > .site-switch-thumb {visibility:visible;opacity:1;}
+
+.site-switch.site-switch > .site-switch-thumb{transition:none;transform-origin:center;}
+
+.site-switch.site-switch{background:var(--toggle-bg);}
+.site-switch.site-switch > button[data-value] > span{position:relative;z-index:1;pointer-events:none;}
+.site-switch.site-switch > button[data-value][aria-pressed=false]{color:var(--toggle-fg)!important;}
+.site-switch.site-switch > button[data-value][aria-pressed=false]:hover{background:var(--toggle-hover-bg)!important;color:var(--toggle-hover-fg)!important;}
+.site-switch.site-switch:has(>button[aria-pressed=true]:hover) > .site-switch-thumb{background:var(--toggle-active-hover-bg);}
+
+/* No internal divider; retain the existing moving thumb. */
+.site-switch.site-switch > button[data-value]{border-inline:0!important;outline-offset:-3px;}
+.site-switch.site-switch > button[data-value]::before,.site-switch.site-switch > button[data-value]::after{content:none!important;}
+.site-switch.site-switch > .site-switch-thumb{border:0!important;box-shadow:none!important;border-radius:4px;}
+
+.site-switch.site-switch > .site-switch-thumb{width:calc(100% / var(--switch-count,2));}
+.site-switch.site-switch > button[data-value]{flex:1 1 0!important;width:calc(100% / var(--switch-count,2))!important;}
+.site-switch.site-switch.setting-choice-switch{width:100%;max-width:100%;}
+.site-switch.setting-choice-switch > button[data-value]{display:flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 5px;}
+.site-switch.setting-choice-switch > button:disabled{cursor:default;opacity:.55;}
+
+/* 8.2.95: shared native checkbox toggle; preserves checked/indeterminate and change events. */
+input.site-toggle[type=checkbox]{appearance:none!important;display:inline-block!important;position:relative;box-sizing:border-box;width:36px!important;height:20px!important;flex:0 0 36px!important;margin:0!important;padding:0!important;border:1px solid transparent!important;border-radius:999px!important;background:#626262!important;cursor:pointer;vertical-align:middle;transition:background .2s;}
+input.site-toggle[type=checkbox]::before{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .24s ease;}
+input.site-toggle[type=checkbox]:checked{background:var(--accent)!important;}
+input.site-toggle[type=checkbox]:checked::before{transform:translateX(16px);}
+input.site-toggle[type=checkbox]:indeterminate{background:color-mix(in srgb,var(--accent) 55%,#626262)!important;}
+input.site-toggle[type=checkbox]:indeterminate::before{transform:translateX(8px);}
+input.site-toggle[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+input.site-toggle[type=checkbox]:disabled{opacity:.5;cursor:default;}
+.site-switch.site-switch > button[data-value] > span{display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1.2;}
+.site-switch.site-switch > button[data-value] > span svg{display:block;flex:none;}
+.bm-export-format .site-switch{width:118px;}
+
+
+/* Shared export actions (Card / Bookmark / Img). */
+.app-dialog .site-export-quick.btn-quick{display:inline-flex;align-items:center;justify-content:center;gap:5px;background:transparent;border:1px solid transparent;color:var(--text-dim);border-radius:6px;padding:6px 8px;font:inherit;font-size:12px;white-space:nowrap;}
+.app-dialog .site-export-quick.btn-quick:not(:disabled):hover{background:var(--surface2);border-color:transparent;color:var(--text);}
+.site-export-quick svg{width:16px;height:16px;flex:none;}
+.app-dialog .site-export-quick:disabled{opacity:.4;cursor:not-allowed;}
+.app-dialog-footer > .site-export-action.btn-confirm{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px;min-height:40px;max-width:100%;flex-wrap:wrap;margin-inline-start:auto;color:#fff;}
+.app-dialog-footer > .site-export-action[hidden]{display:none;}
+.site-export-action .site-export-part{display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff;}
+.site-export-action .site-export-part > :is(svg,[data-svgicon]){display:block;width:20px;height:20px;flex:none;color:inherit;}
+.site-export-action .site-export-count{display:inline-flex;align-items:center;justify-content:center;min-width:26px;box-sizing:border-box;padding:2px 6px;border-radius:4px;background:rgba(0,0,0,.15);font-size:12px;line-height:16px;font-weight:500;font-variant-numeric:tabular-nums;color:#fff;}
+.site-export-divider{width:1px;height:20px;background:rgba(255,255,255,.35);flex:none;}
+@media(max-width:480px){.app-dialog-footer > .site-export-action.btn-confirm{gap:5px;padding-inline:9px;}}
+
+.app-dialog .site-export-quick.btn-quick{width:34px;height:34px;min-width:34px;flex:0 0 34px;padding:0;border:1px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--text-dim);}
+.app-dialog .site-export-quick.btn-quick svg{width:20px;height:20px;}
+.app-dialog .site-export-quick.btn-quick:not(:disabled):hover{background:var(--accent);color:#fff;}
+
+.app-dialog .site-export-quick.btn-quick[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}

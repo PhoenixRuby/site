@@ -38,3 +38,19 @@ body.tb-top .countdown-container{top:60px}
 .error{background:#ffe5e7;border-left:4px solid #c53030;color:#742a2a;padding:15px;border-radius:8px;margin-bottom:20px;text-align:center}
 #totpContainer{margin-top:86px;display:grid;grid-template-columns:repeat(auto-fill, minmax(328px, 1fr));gap:15px}
 .list-totp > div {min-height:65px;}
+/* Mechanical TOTP: match the original tile geometry and palette. */
+.totp-mechanical .totp-flip-tile{height:1.2em;line-height:1.2em;perspective:3.5em;overflow:visible;--flip-face:linear-gradient(135deg,#333 0%,#000 100%);}
+.totp-mechanical .totp-flip-half{position:absolute;left:0;width:100%;height:50%;overflow:hidden;backface-visibility:hidden;box-sizing:border-box;background-image:var(--flip-face);background-size:100% 200%;background-repeat:no-repeat;}
+.totp-mechanical .totp-flip-half.top{top:0;background-position:top;border-radius:5px 5px 0 0;transform-origin:center bottom;}
+.totp-mechanical .totp-flip-half.bottom{bottom:0;background-position:bottom;border-radius:0 0 5px 5px;transform-origin:center top;}
+.totp-mechanical .totp-flip-number{position:absolute;left:0;width:100%;height:200%;text-align:center;font:inherit;line-height:1.2em;}
+.totp-mechanical .top .totp-flip-number{top:0}.totp-mechanical .bottom .totp-flip-number{bottom:0}
+.totp-mechanical .totp-flip-shade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
+.totp-mechanical .totp-flip-half.top::after{content:'';position:absolute;bottom:0;left:0;right:0;height:1px;background:rgba(0,0,0,.12);pointer-events:none}
+[data-theme="light"] .totp-mechanical .totp-flip-tile{--flip-face:linear-gradient(135deg,#e8e8e8 0%,#d0d0d0 100%)}
+@media(prefers-color-scheme:light){[data-theme="system"] .totp-mechanical .totp-flip-tile{--flip-face:linear-gradient(135deg,#e8e8e8 0%,#d0d0d0 100%)}}
+
+.totp-mechanical .totp-flip-tile{background:none!important;}
+.totp-mechanical .totp-flip-number{display:flex;align-items:center;justify-content:center;}
+
+.totp-mechanical .totp-flip-tile{perspective:2.5em;color:inherit}.totp-mechanical .totp-flip-half{transform-style:preserve-3d}.totp-mechanical .totp-flip-half.top::after{background:rgba(0,0,0,.22)}
