@@ -135,7 +135,7 @@ registerPlugin('bookmark', {
       const info = types.get(ext) || {shape:shortcut && !ext?'link':'ext-file',color:'#9DA7B1'};
       return {...info, shortcut, label:({yml:'YAML',sh:'BASH',bash:'BASH',htm:'HTML'})[ext] || ext.toUpperCase() || (shortcut?'WEB':'NOTE')};
     }
-    function articleHeader828(fav, title, lang, closeId='') {
+    function renderArticleHeader(fav, title, lang, closeId='') {
       const type=bookmarkType(fav||{title,content:'',codeLang:lang});
       const key=fav?ribbonKey(fav):'';
       const icon=key?`<span class="bm-header-ribbon"><span class="site-ribbon-fabric" data-ribbon-color="${key}" style="--ribbon-color:${ribbonColors[key]}"></span></span>`:resolveIcon(type.shape);
@@ -150,7 +150,7 @@ registerPlugin('bookmark', {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',refreshSnapshotTheme);
     function showThumbnail(fav) {
       const dlg=document.createElement('dialog'); dlg.className='bm-preview-dialog bm-zoom-dialog';
-      const tmp=document.createElement('div');tmp.innerHTML=articleHeader828(fav,fav.title,fav.codeLang);const header=tmp.firstElementChild;header.querySelector('button').onclick=()=>dlg.close();
+      const tmp=document.createElement('div');tmp.innerHTML=renderArticleHeader(fav,fav.title,fav.codeLang);const header=tmp.firstElementChild;header.querySelector('button').onclick=()=>dlg.close();
       const content=document.createElement('div');content.className='bm-preview-content bm-zoom-stage';
       const img=new Image();img.alt=fav.title||'截圖';img.draggable=false;
       const tools=document.createElement('div');tools.className='bm-zoom-tools';const pct=document.createElement('span');
@@ -1181,7 +1181,7 @@ registerPlugin('bookmark', {
     }
 
     // Render a bounded, sanitized note preview; no external image requests.
-    async function noteSnapshot22(value,lang,title='',dark=false){
+    async function createNoteSnapshot(value,lang,title='',dark=false){
       const text=String(value??'');if(!text.trim())return null;
       const effective=lang==='auto'?(detectLangFromTitle(title)||detectLangFromContent(text)):lang;
       const bg=dark?'#202124':'#fff',fg=dark?'#d9e0e8':'#263342';const node=document.createElement('div');node.setAttribute('xmlns','http://www.w3.org/1999/xhtml');node.style.cssText='width:960px;height:540px;overflow:hidden;box-sizing:border-box;padding:32px 40px;background:#fff;color:#263342;font:22px/1.5 Arial,sans-serif;overflow-wrap:anywhere';node.style.background=bg;node.style.color=fg;
@@ -1194,8 +1194,8 @@ registerPlugin('bookmark', {
       const svg='<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540"><foreignObject width="960" height="540">'+new XMLSerializer().serializeToString(node)+'</foreignObject></svg>';
       const img=new Image();await new Promise((ok,fail)=>{img.onload=ok;img.onerror=fail;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);});const c=document.createElement('canvas');c.width=960;c.height=540;const ctx=c.getContext('2d');ctx.fillStyle=bg;ctx.fillRect(0,0,960,540);ctx.drawImage(img,0,0);return c.toDataURL('image/jpeg',.88);
     }
-    async function noteSnapshotPair(value,lang,title){if(!String(value??'').trim())return {thumbnail:null,thumbnailDark:null};const [thumbnail,thumbnailDark]=await Promise.all([noteSnapshot22(value,lang,title,false),noteSnapshot22(value,lang,title,true)]);return {thumbnail,thumbnailDark};}
-    window.bmNoteSnapshot=noteSnapshot22;window.bmNoteSnapshotPair=noteSnapshotPair;
+    async function noteSnapshotPair(value,lang,title){if(!String(value??'').trim())return {thumbnail:null,thumbnailDark:null};const [thumbnail,thumbnailDark]=await Promise.all([createNoteSnapshot(value,lang,title,false),createNoteSnapshot(value,lang,title,true)]);return {thumbnail,thumbnailDark};}
+    window.bmNoteSnapshot=createNoteSnapshot;window.bmNoteSnapshotPair=noteSnapshotPair;
     function detectLangFromContent(content) {
       if (!content) return 'auto';
       var trimmed = content.trim();
@@ -1260,6 +1260,12 @@ registerPlugin('bookmark', {
       return codeEl.innerText;
     }
 
+    function copyBookmarkText(text, lang) {
+      text = String(text ?? '');
+      if (lang === 'plaintext' || !text.trim()) return SiteClipboard.copyText(text);
+      return SiteClipboard.copyRichText(text, SiteClipboard.codeHtml(text, lang));
+    }
+
     function addCodeCopyButtons(container) {
       container.querySelectorAll('pre').forEach(function(pre) {
         if (pre.querySelector('.bm-code-copy')) return;
@@ -1270,7 +1276,9 @@ registerPlugin('bookmark', {
         btn.textContent = 'Copy';
         btn.addEventListener('click', function() {
           var text = originalText;
-          navigator.clipboard.writeText(text).then(function() {
+          var language = Array.from(codeEl.classList).find(c => c.startsWith('language-'));
+          copyBookmarkText(text, codeEl.classList.contains('nohighlight') ? 'plaintext' : (language ? language.slice(9) : 'auto')).then(function(ok) {
+            if (!ok) { showToast('複製失敗'); return; }
             btn.textContent = 'Copied!';
             btn.classList.add('copied');
             setTimeout(function() {
@@ -1427,20 +1435,20 @@ registerPlugin('bookmark', {
           const fav=bmData.favorites.find(f=>f.id===(right?readerRightFavId:currentReaderFavId));
           const title=right?(fav?.title||''):(currentReaderTitle||'');
           const lang=right?readerRightEffectiveLang:readerLeftEffectiveLang;
-          return articleHeader828(fav,title,lang,'bmReaderDialogClose');
+          return renderArticleHeader(fav,title,lang,'bmReaderDialogClose');
         }
-        function listIcon13(open){
+        function getReaderListIcon(open){
           return resolveIcon(open?'panelLeftClose':'panelLeftOpen');
         }
-        function syncListButton13(btn){
+        function syncReaderListButton(btn){
           if(!btn)return;
           const label=readerListOpen?'收合筆記清單':'展開筆記清單';
-          btn.classList.toggle('active',readerListOpen);btn.dataset.tooltip=label;btn.setAttribute('aria-label',label);btn.setAttribute('aria-expanded',String(readerListOpen));btn.innerHTML=listIcon13(readerListOpen);
+          btn.classList.toggle('active',readerListOpen);btn.dataset.tooltip=label;btn.setAttribute('aria-label',label);btn.setAttribute('aria-expanded',String(readerListOpen));btn.innerHTML=getReaderListIcon(readerListOpen);
         }
-        function workspaceTools823(){
-          return '<button type="button" class="bm-hdr-btn'+(readerListOpen?' active':'')+'" id="bmReaderListBtn" aria-controls="bmReaderList" aria-expanded="'+readerListOpen+'" data-tooltip="'+(readerListOpen?'收合筆記清單':'展開筆記清單')+'" aria-label="'+(readerListOpen?'收合筆記清單':'展開筆記清單')+'">'+listIcon13(readerListOpen)+'</button>';
+        function renderReaderListButton(){
+          return '<button type="button" class="bm-hdr-btn'+(readerListOpen?' active':'')+'" id="bmReaderListBtn" aria-controls="bmReaderList" aria-expanded="'+readerListOpen+'" data-tooltip="'+(readerListOpen?'收合筆記清單':'展開筆記清單')+'" aria-label="'+(readerListOpen?'收合筆記清單':'展開筆記清單')+'">'+getReaderListIcon(readerListOpen)+'</button>';
         }
-        function mountModes823(el, controls){
+        function mountDisplayModeControls(el, controls){
           const hd=reader.querySelector(el.id==='bmReaderRightInner'?'#bmReaderRightPaneHd':'#bmReaderLeftPaneHd');
           const slot=hd?.querySelector('.bm-mode-slot823');
           if(slot) slot.replaceChildren(controls);
@@ -1451,7 +1459,7 @@ registerPlugin('bookmark', {
 		  const activeClass = isSplit ? (activePaneId === 'left' ? ' bm-pane-active' : ' bm-pane-inactive') : '';
 		  return `
 		    <div class="bm-reader-pane-hd${activeClass}" id="bmReaderLeftPaneHd">
-		      ${workspaceTools823()}
+		      ${renderReaderListButton()}
               ${buildPaneNav(currentReaderFavId, 'bmReaderPrevL', 'bmReaderNextL', 'bmReaderCounterL')}
 		      <span class="bm-title-group12"><span class="bm-reader-pane-hd-title">${AppUtils.escHtml(currentReaderTitle || '')}</span><span class="bm-reader-pane-lang-badge">${AppUtils.escHtml(bookmarkType(bmData.favorites.find(f=>f.id===currentReaderFavId)||{}).label)}</span></span>
 		      <span class="bm-mode-slot823"></span><div class="bm-reader-pane-hd-actions">
@@ -1525,7 +1533,7 @@ registerPlugin('bookmark', {
 
         const swapBtnEl=compareTools.querySelector('.bm-swap12');
         let listScroll829;
-        function refreshSize12(){requestAnimationFrame(()=>{listScroll829?.updateScrollbar();centerCompare14();Object.values(edits17).forEach(e=>e.cm?.refresh());readerScroll?.updateScrollbar();readerRightScroll?.updateScrollbar();reader.querySelectorAll('#bmReaderInner,#bmReaderRightInner').forEach(el=>el._workScroll826?.forEach(n=>n.updateScrollbar()));});}
+        function refreshReaderLayout(){requestAnimationFrame(()=>{listScroll829?.updateScrollbar();centerCompare14();Object.values(edits17).forEach(e=>e.cm?.refresh());readerScroll?.updateScrollbar();readerRightScroll?.updateScrollbar();reader.querySelectorAll('#bmReaderInner,#bmReaderRightInner').forEach(el=>el._workScroll826?.forEach(n=>n.updateScrollbar()));});}
         function positionSwapBtn(){
           compareTools.hidden=!readerRightFavId;centerCompare14();
           reader.classList.toggle('bm-vertical12',!!readerRightFavId&&direction12==='vertical');
@@ -1535,36 +1543,44 @@ registerPlugin('bookmark', {
           swapBtnEl.innerHTML=resolveIcon(direction12==='vertical'?'arrowUpDown':'arrowLeftRight');
           swapBtnEl.dataset.tooltip=direction12==='vertical'?'上下交換':'左右交換';swapBtnEl.setAttribute('aria-label',swapBtnEl.dataset.tooltip);
         }
-        compareTools.querySelectorAll('[data-dir]').forEach(b=>b.onclick=()=>{direction12=b.dataset.dir;save12('bmCompareDirection12',direction12);positionSwapBtn();refreshSize12();});
+        compareTools.querySelectorAll('[data-dir]').forEach(b=>b.onclick=()=>{direction12=b.dataset.dir;save12('bmCompareDirection12',direction12);positionSwapBtn();refreshReaderLayout();});
         swapBtnEl.onclick=()=>doSwapPanes();compareTools.hidden=true;
         document.body.appendChild(reader);
         rememberReaderNote(favId);
 
-        let restored828=options?.restore828;
-        let readingMode82 = restored828?.mode || 'preview', editPreview82 = true, ratio82 = restored828?.ratio || 50;
-        let beforeEdit828=readingMode82, draft828=null;
-        function persist828(){
-          if(!reader.isConnected||!currentReaderFavId)return;
-          const work=reader.querySelector('#bmReaderInner .bm-work82');
-          const state={id:currentReaderFavId,ids:readerNotes.map(f=>f.id),theme:currentThemeId,mode:readingMode82,ratio:ratio82,list:readerListOpen,editing:!!edits17.left,before:beforeEdit828,draft:edits17.left?.value()??null,editMode:work?.dataset.mode,sourceScroll:edits17.left?.cm?.getScrollInfo()?.top??work?.querySelector('.bm-reader-editor')?.scrollTop??0,previewScroll:work?.querySelector('.bm-preview82')?.scrollTop??0};
+        let restoredReaderState=options?.restore828;
+        let readingMode82 = restoredReaderState?.mode || 'preview', editPreview82 = true, ratio82 = restoredReaderState?.ratio || 50;
+        let beforeEdit828=readingMode82;
+        let isRestoringReaderState=!!restoredReaderState;
+        function persistReaderState(){
+          if(isRestoringReaderState||!reader.isConnected||!currentReaderFavId)return;
+          const capture=side=>{
+            const el=reader.querySelector(side==='left'?'#bmReaderInner':'#bmReaderRightInner');
+            const work=el.querySelector('.bm-work82'), session=edits17[side];
+            const raw=work?.querySelector('textarea,.bm-reader-editor'), preview=work?.querySelector('.bm-preview82');
+            const scroll=session?.cm?.getScrollInfo();
+            return {editing:!!session,draft:session?.value()??null,mode:work?.dataset.mode,readMode:el.dataset.compareMode82||(side==='left'?readingMode82:'preview'),ratio:Number(el.dataset.ratio12)||ratio82,sourceScroll:scroll?.top??raw?.scrollTop??0,sourceX:scroll?.left??raw?.scrollLeft??0,previewScroll:preview?.scrollTop??0,previewX:preview?.scrollLeft??0};
+          };
+          const left=capture('left');
+          const state={id:currentReaderFavId,ids:readerNotes.map(f=>f.id),theme:currentThemeId,mode:readingMode82,ratio:ratio82,list:readerListOpen,before:beforeEdit828,left,right:readerRightFavId?{...capture('right'),id:readerRightFavId}:null,active:activePaneId,direction:direction12,ratios:{...ratios12}};
           try{sessionStorage.setItem('bm-reader828',JSON.stringify(state));}catch(_){}
         }
-        function switch82(label, active, action, locked=false) {
+        function createDisplayModeButton(label, active, action, locked=false) {
           const b=document.createElement('button'); b.type='button'; b.className='bm-toggle82'; b.setAttribute('aria-pressed',String(active)); b.setAttribute("aria-disabled",String(locked));
           b.innerHTML=resolveIcon(label==='原始碼'?'ext-html':'bookmarkPreview'); b.dataset.tooltip=label; b.setAttribute('aria-label',label); b.onclick=locked?()=>{}:action; return b;
         }
-        function syncModes823(group,...next){
+        function syncDisplayModeButtons(group,...next){
           if(group.children.length!==next.length){group.replaceChildren(...next);return;}
           next.forEach((b,i)=>{const old=group.children[i];if(old.innerHTML!==b.innerHTML)old.innerHTML=b.innerHTML;old.dataset.tooltip=b.dataset.tooltip;old.setAttribute('aria-label',b.getAttribute('aria-label'));old.setAttribute('aria-pressed',b.getAttribute('aria-pressed'));old.disabled=false;old.setAttribute("aria-disabled",b.getAttribute("aria-disabled"));old.onclick=b.onclick;});
         }
-        function divider82(work, refresh, explicitOwner) {
+        function createEditorDivider(work, refresh, explicitOwner) {
           const d=document.createElement('div'); d.className='bm-divider82'; d.tabIndex=0; d.setAttribute('role','separator'); d.setAttribute('aria-orientation','vertical');
           const owner=explicitOwner||work.closest('.bm-reader-inner'); let localRatio=Number(owner?.dataset.ratio12)||ratio82; const resize=x=>{localRatio=Math.max(20,Math.min(80,x));if(owner)owner.dataset.ratio12=localRatio;if(owner?.id==='bmReaderInner')ratio82=localRatio;work.style.setProperty('--ratio82',localRatio+'%');refresh?.();}; resize(localRatio);
           d.onpointerdown=e=>{e.preventDefault();d.setPointerCapture(e.pointerId);}; d.onpointermove=e=>{if(d.hasPointerCapture(e.pointerId)){const r=work.getBoundingClientRect();resize((e.clientX-r.left)/r.width*100);}};
           d.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();resize(localRatio+(e.key==='ArrowLeft'?-5:5));}}; return d;
         }
         function clearWorkScroll(el){el._workScroll826?.forEach(n=>n.destroy());el._workScroll826=[];el._shadow829?.forEach(fn=>fn());el._shadow829=[];}
-        function shadow829(el,node,side){
+        function mountScrollShadow(el,node,side){
           const work=el.querySelector('.bm-work82');if(!work)return;
           const layer=document.createElement('div');layer.className='bm-shadow829 '+side;layer.innerHTML='<i></i><i></i>';work.append(layer);
           const sync=()=>{const max=node.scrollHeight-node.clientHeight;layer.classList.toggle('top',max>2&&node.scrollTop>2);layer.classList.toggle('bottom',max>2&&node.scrollTop<max-2);};
@@ -1574,10 +1590,10 @@ registerPlugin('bookmark', {
         function mountWorkScroll(el, ...nodes){
           if(typeof NiceScroll!=='function')return;
           el._workScroll826=nodes.map(n=>new NiceScroll(n));
-          nodes.forEach(n=>shadow829(el,n,n.classList.contains('bm-preview82')?'right':'left'));
+          nodes.forEach(n=>mountScrollShadow(el,n,n.classList.contains('bm-preview82')?'right':'left'));
           requestAnimationFrame(()=>el._workScroll826?.forEach(n=>n.updateScrollbar()));
         }
-        function renderReading82(el, value, lang) {
+        function renderReadingPane(el, value, lang) {
           value=String(value??'');
           const previous=el._reading827;
           const reuse=previous && previous.work.isConnected && previous.value===value && previous.lang===lang && previous.compare===!!readerRightFavId;
@@ -1585,7 +1601,7 @@ registerPlugin('bookmark', {
           const compare=!!readerRightFavId; const mode=compare?(el.dataset.compareMode82|| (el.id==='bmReaderInner'?readingMode82:'preview')):readingMode82;
           const controls=el._modes823||document.createElement('div');controls.className='bm-modes82';controls.setAttribute('role','group');controls.setAttribute('aria-label','顯示內容');
           const source=mode!=='preview', preview=mode!=='edit';
-          syncModes823(controls,switch82('原始碼',source,()=>{if(compare)el.dataset.compareMode82=source?'preview':(preview?'split':'edit');else readingMode82=source?'preview':(preview?'split':'edit');renderReading82(el,value,lang);},source&&!preview),switch82('預覽',preview,()=>{if(compare)el.dataset.compareMode82=preview?'edit':(source?'split':'preview');else readingMode82=preview?'edit':(source?'split':'preview');renderReading82(el,value,lang);},preview&&!source));
+          syncDisplayModeButtons(controls,createDisplayModeButton('原始碼',source,()=>{if(compare)el.dataset.compareMode82=source?'preview':(preview?'split':'edit');else readingMode82=source?'preview':(preview?'split':'edit');renderReadingPane(el,value,lang);},source&&!preview),createDisplayModeButton('預覽',preview,()=>{if(compare)el.dataset.compareMode82=preview?'edit':(source?'split':'preview');else readingMode82=preview?'edit':(source?'split':'preview');renderReadingPane(el,value,lang);},preview&&!source));
           // Comparison allows switching between single views, not nested splits.
           
           if(reuse){previous.work.dataset.mode=mode; return;}
@@ -1593,12 +1609,25 @@ registerPlugin('bookmark', {
           const raw=document.createElement('pre');raw.className='bm-reader-editor bm-source82';raw.textContent=value;
           const rendered=document.createElement('div');rendered.className='bm-preview82 bm-reader-inner';
           const status=document.createElement('footer');status.className='bm-status82';status.textContent=getLangLabel(lang)+' ｜ '+value.split('\n').length+' 行 ｜ '+value.length.toLocaleString()+' 字元 ｜ 唯讀';
-          el._modes823=controls;mountModes823(el,controls);el.append(work,status);work.append(raw,divider82(work),rendered);renderAndHighlight(rendered,value,lang,el.id==='bmReaderRightInner'?readerRightFavId:currentReaderFavId);mountWorkScroll(el,raw,rendered);
+          el._modes823=controls;mountDisplayModeControls(el,controls);el.append(work,status);work.append(raw,createEditorDivider(work),rendered);renderAndHighlight(rendered,value,lang,el.id==='bmReaderRightInner'?readerRightFavId:currentReaderFavId);mountWorkScroll(el,raw,rendered);
           el._reading827={work,value,lang,compare};
           work.addEventListener('transitionend',()=>el._workScroll826?.forEach(n=>n.updateScrollbar()));
         }
         var innerEl = document.getElementById('bmReaderInner');
-        renderReading82(innerEl, content, effectiveLang);
+        // Reader panes are created once per reader; their preview children are re-rendered.
+        function handlePreviewCopy(event) {
+          const pane = event.currentTarget;
+          const selection = pane.ownerDocument.getSelection();
+          if (!selection || selection.rangeCount !== 1 || selection.isCollapsed) return;
+          const range = selection.getRangeAt(0);
+          const start = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+          const preview = start?.closest('.bm-preview82');
+          if (!preview || !pane.contains(preview) || !preview.contains(range.endContainer)) return;
+          SiteClipboard.copySelection(event, preview);
+        }
+        innerEl.addEventListener('copy', handlePreviewCopy);
+        reader.querySelector('#bmReaderRightInner').addEventListener('copy', handlePreviewCopy);
+        renderReadingPane(innerEl, content, effectiveLang);
 
         var contentEl = document.getElementById('bmReaderContent');
         contentEl.style.overflow = 'auto';
@@ -1635,7 +1664,9 @@ registerPlugin('bookmark', {
           const parent=old.parentNode;
           // The header is rebuilt, but the switch retains its previous animation state.
           marker.replaceWith(old); old.getBoundingClientRect();
-          requestAnimationFrame(()=>{if(old.isConnected)old.setAttribute('aria-checked',next.getAttribute('aria-checked'));});
+          // Read the live edit session, never the reading-mode template default.
+          const side=old.id==='bmPaneREdit'?'right':'left';
+          old.setAttribute('aria-checked',String(!!edits17[side]));
           old.setAttribute('aria-label',next.getAttribute('aria-label'));
         }
         function refreshPaneHeaders() {
@@ -1657,7 +1688,7 @@ registerPlugin('bookmark', {
             if (oldR) { preserveModeSwitch(oldR,newR); oldR.parentNode.replaceChild(newR, oldR); }
             else { rightEl.insertBefore(newR, rightEl.firstChild); }
           }
-          for(const el of reader.querySelectorAll("#bmReaderInner,#bmReaderRightInner")){if(el._modes823)mountModes823(el,el._modes823);}
+          for(const el of reader.querySelectorAll("#bmReaderInner,#bmReaderRightInner")){if(el._modes823)mountDisplayModeControls(el,el._modes823);}
           bindHeaderBtns();
           bindPaneNavBtns();
           Object.values(edits17).forEach(e=>e.bind());
@@ -1681,13 +1712,13 @@ registerPlugin('bookmark', {
             if (lang === 'auto') lang = detectLangFromTitle(currentReaderTitle) || detectLangFromContent(currentReaderContent);
             readerLeftEffectiveLang = lang;
             innerEl.classList.remove('bm-editing');
-            renderReading82(innerEl, currentReaderContent, lang);
+            renderReadingPane(innerEl, currentReaderContent, lang);
             contentEl.scrollTop = 0;
             if (readerScroll) readerScroll.updateScrollbar();
             refreshHeader();
             refreshListHighlight();
             if(resume){readingMode82=mode==='split'?'split':'edit';enterEditMode('left');}
-            persist828();
+            persistReaderState();
           });
         }
 
@@ -1720,18 +1751,17 @@ registerPlugin('bookmark', {
           if (lang === 'auto') lang = detectLangFromTitle(fav.title) || detectLangFromContent(fav.content || "");
           readerRightEffectiveLang = lang;
           rightInner.innerHTML = '';
-          renderReading82(rightInner, fav.content, lang);
+          renderReadingPane(rightInner, fav.content, lang);
           rightContent.scrollTop = 0;
           if (readerRightScroll) readerRightScroll.updateScrollbar();
           refreshHeader();
           refreshListHighlight();
         }
 
-        function openRightPane(fav) {
+        function openRightPane(fav, restoring=false) {
           if(edits17.right){loadRightNote(fav);return;}
           readerRightFavId = fav.id;
-          recordView(fav.id);
-          rememberReaderNote(fav.id);
+          if(!restoring){recordView(fav.id);rememberReaderNote(fav.id);}
           readerRightContent = fav.content;
           activePaneId = 'right';
           var rightEl = document.getElementById('bmReaderRight');
@@ -1752,14 +1782,14 @@ registerPlugin('bookmark', {
           if (lang === 'auto') lang = detectLangFromTitle(fav.title) || detectLangFromContent(fav.content || "");
           readerRightEffectiveLang = lang;
           rightInner.innerHTML = '';
-          renderReading82(rightInner, fav.content, lang);
+          renderReadingPane(rightInner, fav.content, lang);
           rightContent.style.overflow = 'auto';
           rightContent.style.scrollbarWidth = 'none';
           if (typeof NiceScroll === 'function') {
             if (readerRightScroll) readerRightScroll.destroy();
             readerRightScroll = new NiceScroll('#bmReaderRightContent');
           }
-          if(!edits17.left)renderReading82(innerEl,currentReaderContent,readerLeftEffectiveLang);
+          if(!edits17.left)renderReadingPane(innerEl,currentReaderContent,readerLeftEffectiveLang);
           // Refresh left pane header (show nav + active state)
           refreshHeader();
           positionSwapBtn();
@@ -1777,7 +1807,7 @@ registerPlugin('bookmark', {
           rightEl.classList.add('bm-pane-hidden');
           if (resizerEl) resizerEl.classList.remove('bm-split-show');
           if (readerRightScroll) { readerRightScroll.destroy(); readerRightScroll = null; }
-          if(!edits17.left)renderReading82(innerEl,currentReaderContent,readerLeftEffectiveLang);
+          if(!edits17.left)renderReadingPane(innerEl,currentReaderContent,readerLeftEffectiveLang);
           // Reset flex widths
           var leftPane = document.getElementById('bmReaderLeftPane');
           if (leftPane) leftPane.style.flex = '';
@@ -1785,19 +1815,52 @@ registerPlugin('bookmark', {
           positionSwapBtn();
         }
 
+        function closeLeftPane() {
+          if (!readerRightFavId) { doClose(); return; }
+          if (edits17.left?.saving || edits17.right?.saving) { showToast('請等待儲存完成'); return; }
+          confirmLeave(dirty17('left'), () => {
+            const fav = bmData.favorites.find(f=>f.id===readerRightFavId) || readerNotes.find(f=>f.id===readerRightFavId);
+            if (!fav) return;
+            const el = reader.querySelector('#bmReaderRightInner');
+            const session = edits17.right;
+            const work = el.querySelector('.bm-work82');
+            const raw = work?.querySelector('textarea,.bm-reader-editor');
+            const preview = work?.querySelector('.bm-preview82');
+            const scroll = session?.cm?.getScrollInfo();
+            const state = {draft:session?.value(), mode:work?.dataset.mode,
+              sourceScroll:scroll?.top??raw?.scrollTop??0, sourceX:scroll?.left??raw?.scrollLeft??0,
+              previewScroll:preview?.scrollTop??0, previewX:preview?.scrollLeft??0};
+            const readMode = el.dataset.compareMode82 || 'preview';
+            const ratio = Number(el.dataset.ratio12)||ratio82;
+            if (edits17.left) exitEditMode('left');
+            if (session) exitEditMode('right');
+            loadNote(fav);
+            readingMode82=readMode; innerEl.dataset.compareMode82=readMode;
+            innerEl.dataset.ratio12=ratio; ratio82=ratio;
+            closeRightPane();
+            if (session) enterEditMode('left',undefined,state,true);
+            else requestAnimationFrame(()=>{
+              const w=innerEl.querySelector('.bm-work82');
+              w?.querySelector('.bm-reader-editor')?.scrollTo(state.sourceX,state.sourceScroll);
+              w?.querySelector('.bm-preview82')?.scrollTo(state.previewX,state.previewScroll);
+            });
+            persistReaderState();
+          });
+        }
+
         // ── Bind per-pane nav buttons ────────────────────────────────────
-        function layoutNav8210(){
+        function clearLegacyNavigationClass(){
           const list=reader.querySelector('#bmReaderList'), hd=reader.querySelector('#bmReaderLeftPaneHd');
           if(!list||!hd)return;
           list.classList.remove('bm-list-nav8210');
         }
         function bindPaneNavBtns() {
-          layoutNav8210();
+          clearLegacyNavigationClass();
           for (const [suffix,side] of [['L','left'],['R','right']]) {
             const button=reader.querySelector('#bmPane'+suffix+'Find');
             const find=side==='right'?findR:findL;
             if(!button||!find)continue;
-            syncFindButton144(side,find.isOpen());
+            syncFindButton(side,find.isOpen());
             button.onclick=e=>{e.stopPropagation();if(side==='right'&&!readerRightFavId)return;
               if(activePaneId!==side){activePaneId=side;refreshHeader();}
               if(find.isOpen())find.close();else openFindBar(side);
@@ -1815,18 +1878,9 @@ registerPlugin('bookmark', {
           // Close right pane
           var closeRBtn = document.getElementById('bmReaderRightClose');
           if (closeRBtn) closeRBtn.addEventListener('click', function(e){ e.stopPropagation(); closeRightPane(); });
-          // Close left pane (swap right→main, hide right)
+          // Close only the left pane; retain the right note and its draft.
           var closeLBtn = document.getElementById('bmReaderLeftClose');
-          if (closeLBtn) closeLBtn.addEventListener('click', function(e) {
-            e.stopPropagation();
-            if (!readerRightFavId) { doClose(); return; }
-            if(edits17.right){showToast('請先儲存或取消右側編輯');return;}
-            if(edits17.left){confirmLeave(dirty17('left'),()=>{exitEditMode('left');reader.querySelector('#bmReaderLeftClose').click();});return;}
-            var rightFav = readerNotes.find(function(f){ return f.id === readerRightFavId; }) ||
-                           bmData.favorites.find(function(f){ return f.id === readerRightFavId; });
-            if (rightFav) loadNote(rightFav);
-            closeRightPane();
-          });
+          if (closeLBtn) closeLBtn.onclick = e => { e.stopPropagation(); closeLeftPane(); };
           for (const [suffix, side] of [['L', 'left'], ['R', 'right']]) {
             const button = document.getElementById('bmPane' + suffix + 'Export');
             if (!button) continue;
@@ -1854,7 +1908,7 @@ registerPlugin('bookmark', {
           var paneLCopy = document.getElementById('bmPaneLCopy');
           if (paneLCopy) paneLCopy.addEventListener('click', function(e){
             e.stopPropagation();
-            navigator.clipboard.writeText(currentReaderContent).then(function(){ showToast('已複製左側內容'); });
+            copyBookmarkText(currentReaderContent, readerLeftEffectiveLang).then(function(ok){ showToast(ok ? '已複製左側內容' : '複製失敗'); });
           });
           var paneLEdit = document.getElementById('bmPaneLEdit');
           if (paneLEdit) paneLEdit.onclick = function(e){ e.stopPropagation(); if(e.currentTarget.getAttribute('aria-checked')==='false' && (e.target.closest('[data-mode]')?.dataset.mode === 'edit' || e.detail === 0)) enterEditMode('left'); };
@@ -1862,7 +1916,7 @@ registerPlugin('bookmark', {
           var paneRCopy = document.getElementById('bmPaneRCopy');
           if (paneRCopy) paneRCopy.addEventListener('click', function(e){
             e.stopPropagation();
-            navigator.clipboard.writeText(readerRightContent || '').then(function(){ showToast('已複製右側內容'); });
+            copyBookmarkText(readerRightContent || '', readerRightEffectiveLang).then(function(ok){ showToast(ok ? '已複製右側內容' : '複製失敗'); });
           });
           var paneREdit = document.getElementById('bmPaneREdit');
           if (paneREdit) paneREdit.onclick = function(e){ e.stopPropagation(); if(e.currentTarget.getAttribute('aria-checked')==='false' && (e.target.closest('[data-mode]')?.dataset.mode === 'edit' || e.detail === 0)) enterEditMode('right'); };
@@ -1986,10 +2040,10 @@ registerPlugin('bookmark', {
             if (si) si.focus();
           }
           var btn = document.getElementById('bmReaderListBtn');
-          syncListButton13(btn);
-          refreshSize12();
-          listEl.addEventListener('transitionend',()=>{refreshSize12();listScroll829?.updateScrollbar();},{once:true});
-          layoutNav8210();
+          syncReaderListButton(btn);
+          refreshReaderLayout();
+          listEl.addEventListener('transitionend',()=>{refreshReaderLayout();listScroll829?.updateScrollbar();},{once:true});
+          clearLegacyNavigationClass();
         }
 
 
@@ -2119,7 +2173,7 @@ registerPlugin('bookmark', {
         cmdBg.addEventListener('click', event => { if (event.target === cmdBg) closeCmd(); });
 
         // ── Edit mode ────────────────────────────────────────────────────
-        function enterEditMode(pane, targetLine) {
+        function enterEditMode(pane, targetLine, restorePane=null, restoreFocus=true) {
           const side=pane || (readerRightFavId ? activePaneId : 'left');
           if(edits17[side])return;
           const other=side==='left'?'right':'left';
@@ -2130,9 +2184,9 @@ registerPlugin('bookmark', {
           var isRight=side==='right';
           let cmEditor=null;
           var editContent = isRight ? readerRightContent : currentReaderContent;
-          beforeEdit828=readingMode82;
-          const initialDraft=(!isRight&&restored828?.editing&&draft828===null&&typeof restored828.draft==='string')?restored828.draft:editContent;
-          draft828=initialDraft; readerEdited=initialDraft!==editContent;
+          if(!isRight)beforeEdit828=readingMode82;
+          const initialDraft=typeof restorePane?.draft==='string'?restorePane.draft:editContent;
+          readerEdited=initialDraft!==editContent;
           var editFavId  = isRight ? readerRightFavId   : currentReaderFavId;
           var editInnerEl = isRight ? document.getElementById('bmReaderRightInner') : innerEl;
           var editLang = isRight ? readerRightEffectiveLang : currentReaderCodeLang;
@@ -2141,6 +2195,31 @@ registerPlugin('bookmark', {
             if (ef) editLang = detectLangFromTitle(ef.title) || detectLangFromContent(editContent);
           }
           session.dirty=initialDraft!==editContent;
+          session.compare=()=>{
+            if(!session.dirty || reader.querySelector('.bm-edit-diff149'))return;
+            const before=editContent, after=session.value();
+            const rows=window.SiteDiff.lines(before,after);
+            if(!rows){showToast('內容超過差異比對上限');return;}
+            const dialog=document.createElement('dialog');
+            dialog.className='app-dialog bm-edit-diff149';
+            dialog.innerHTML=`<section class="app-dialog-panel-medium viewer-text-diff-panel"><header class="app-modal-header"><span class="app-modal-header-icon">${resolveIcon('compare')}</span><div class="app-modal-header-info"><h2 class="app-modal-header-title">編輯差異比對</h2><p class="app-modal-header-subtitle">正式版本與目前編輯內容</p></div><button type="button" class="app-modal-header-close" aria-label="關閉">×</button></header><div class="app-dialog-body viewer-text-diff-body"><div class="viewer-text-diff-grid"><div><div class="viewer-text-diff-version">正式版本</div><pre></pre></div><div></div><div><div class="viewer-text-diff-version">目前編輯內容</div><pre></pre></div></div></div></section>`;
+            const panes=dialog.querySelectorAll('pre');
+            const fragments=[document.createDocumentFragment(),document.createDocumentFragment()];
+            const numbers=[0,0];
+            for(const row of rows){for(let i=0;i<2;i++){
+              const line=document.createElement('span');const text=row[i];
+              if(text===null){line.className='is-gap';}else{
+                line.dataset.lineNumber=String(++numbers[i]);line.textContent=text;
+                if(row[1-i]===null){line.className=i?'is-added':'is-removed';line.dataset.diffSign=i?'+':'−';}
+              }fragments[i].append(line);
+            }}
+            panes.forEach((pane,i)=>pane.append(fragments[i]));
+            dialog.querySelector('button').onclick=()=>dialog.close();
+            dialog.addEventListener('keydown',e=>{if(e.key==='Escape'||((e.ctrlKey||e.metaKey)&&['s','f'].includes(e.key.toLowerCase())))e.stopPropagation();});
+            dialog.addEventListener('close',()=>{dialog.remove();},{once:true});
+            window.SiteTooltip?.hide();reader.append(dialog);dialog.showModal();
+          };
+
           session.bind=()=>{
             const hd=reader.querySelector(isRight?'#bmReaderRightPaneHd':'#bmReaderLeftPaneHd');
             const actions=hd?.querySelector('.bm-reader-pane-hd-actions');if(!actions)return;
@@ -2148,8 +2227,25 @@ registerPlugin('bookmark', {
             sw.setAttribute('aria-checked','true');sw.onclick=e=>{e.stopPropagation();if(e.target.closest('[data-mode]')?.dataset.mode==='view'||e.detail===0)session.cancel();};
             actions.querySelectorAll('button:not(.bm-mode-slide822):not(.bm-pane-find144)').forEach(b=>b.remove());
             const save=document.createElement('button');save.className='bm-reader-pane-hd-btn bm-save17';save.dataset.tooltip='儲存';save.setAttribute('aria-label','儲存');save.innerHTML=resolveIcon('save');save.onclick=()=>session.save();
-            const cancel=document.createElement('button');cancel.className='bm-reader-pane-hd-btn';cancel.dataset.tooltip='取消';cancel.setAttribute('aria-label','取消');cancel.innerHTML=resolveIcon('cancel');cancel.onclick=()=>session.cancel();actions.append(save,cancel);
-            session.paint=()=>{save.disabled=!session.dirty;const group=hd.querySelector('.bm-title-group12');let badge=group?.querySelector('.bm-dirty17');if(session.dirty&&!badge&&group){badge=document.createElement('span');badge.className='bm-dirty17';badge.textContent='已修改';group.append(badge);}if(!session.dirty)badge?.remove();const title=getLeftTitleEl();if(!readerRightFavId&&title){if(session.dirty)markEdited(title);else clearEdited(title);}};session.paint();
+            const cancel=document.createElement('button');cancel.className='bm-reader-pane-hd-btn';cancel.dataset.tooltip='取消';cancel.setAttribute('aria-label','取消');cancel.innerHTML=resolveIcon('cancel');cancel.onclick=()=>session.cancel();const compare=document.createElement('button');compare.className='bm-reader-pane-hd-btn';compare.dataset.tooltip='比對修改內容';compare.setAttribute('aria-label','比對修改內容');compare.innerHTML=resolveIcon('compare');compare.onclick=()=>session.compare();actions.append(compare,save,cancel);
+            session.paint=()=>{
+              compare.disabled=!session.dirty;compare.classList.toggle('bm-compare-empty153',!session.dirty);save.disabled=!session.dirty||!!session.saving;
+              const group=hd.querySelector('.bm-title-group12');
+              const main=reader.querySelector('.bm-reader-header .bm-header-titleline');
+              const target=!readerRightFavId&&!isRight?main:group;
+              if(!isRight){for(const el of [main,group])if(el&&el!==target)el.querySelector('.bm-dirty17')?.remove();}
+              paintStatus();
+              if(!target)return;
+              let badge=target.querySelector('.bm-dirty17');
+              const state=saveState();
+              if(state==='saved'){if(badge){badge.classList.add('bm-save-fade152');}return;}
+              if(!badge){badge=document.createElement('span');badge.className='bm-dirty17';badge.setAttribute('role','status');target.append(badge);}
+              badge.classList.remove('bm-save-fade152');
+              if(badge.dataset.state===state)return;
+              badge.dataset.state=state;badge.textContent=saveLabels[state];
+              const paths={saving:'<path d="M4 14v6h16v-6"/><path class="bm-save-arrow152" d="M12 2v12m-5-5 5 5 5-5"/>',manual:'<path class="bm-save-check152" d="m5 12 4 4 10-10"/>',failed:'<path d="m6 6 12 12M18 6 6 18"/>'};
+              if(paths[state])badge.insertAdjacentHTML('beforeend',`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths[state]}</svg>`);
+            };session.paint();
           };
           clearWorkScroll(editInnerEl);
 
@@ -2158,24 +2254,27 @@ registerPlugin('bookmark', {
           editInnerEl.innerHTML = '';
           var editorWrap = document.createElement('div');
           editorWrap.className = 'bm-reader-editor';
-          const work=document.createElement('div');work.className='bm-work82';const priorMode=isSplit?(editInnerEl.dataset.compareMode82||(isRight?'preview':readingMode82)):readingMode82;work.dataset.mode=priorMode==='preview'?'split':priorMode; if(!isSplit&&restored828?.editing&&restored828.editMode==='edit')work.dataset.mode='edit';
+          const work=document.createElement('div');work.className='bm-work82';const priorMode=isSplit?(editInnerEl.dataset.compareMode82||(isRight?'preview':readingMode82)):readingMode82;work.dataset.mode=priorMode==='preview'?'split':priorMode; if(restorePane?.mode)work.dataset.mode=restorePane.mode;
           const modes=document.createElement('div');modes.className='bm-modes82';modes.setAttribute('role','group');modes.setAttribute('aria-label','顯示內容');
-          const divider=divider82(work,()=>cmEditor?.refresh(),editInnerEl);
+          const divider=createEditorDivider(work,()=>cmEditor?.refresh(),editInnerEl);
           const preview=document.createElement('div');preview.className='bm-preview82 bm-reader-inner';
           const status=document.createElement('footer');status.className='bm-status82';
-          editInnerEl._modes823=modes;mountModes823(editInnerEl,modes);editInnerEl.append(work,status);work.append(editorWrap,divider,preview);
-          let timer;const value=()=>cmEditor?cmEditor.getValue():editorWrap.querySelector('textarea')?.value??initialDraft;
-          const update=()=>{const v=value();status.textContent=getLangLabel(editLang)+' ｜ '+v.split('\n').length+' 行 ｜ '+v.length.toLocaleString()+' 字元 ｜ '+(v===editContent?'已儲存':'未儲存');if(work.dataset.mode!=='edit'){renderAndHighlight(preview,v,editLang,editFavId);requestAnimationFrame(()=>editInnerEl._workScroll826?.forEach(n=>{if(!n.scrollbar.isConnected)n.container.append(n.scrollbar);n.updateScrollbar();}));}};
-          session.value=value;const changed=()=>{session.dirty=value()!==editContent;session.paint?.();persist828();clearTimeout(timer);timer=setTimeout(()=>{update();(isRight?findR:findL)?.refresh();},180);};
-          function renderEditSwitch82(){const source=work.dataset.mode!=='preview', shown=work.dataset.mode!=='edit'; const change=mode=>{work.dataset.mode=mode;renderEditSwitch82();persist828();update();requestAnimationFrame(()=>cmEditor?.refresh());}; syncModes823(modes,switch82('原始碼',true,()=>{},true),switch82('預覽',shown,()=>change(shown?'edit':'split'),!source));}
-          renderEditSwitch82();if(!isSplit&&readingMode82==='preview'&&!restored828?.editing){work.dataset.mode='preview';work.getBoundingClientRect();requestAnimationFrame(()=>{if(work.isConnected){work.dataset.mode='split';renderEditSwitch82();update();}});}mountWorkScroll(editInnerEl,preview);work.addEventListener('transitionend',()=>{cmEditor?.refresh();editInnerEl._workScroll826?.forEach(n=>n.updateScrollbar());});
+          editInnerEl._modes823=modes;mountDisplayModeControls(editInnerEl,modes);editInnerEl.append(work,status);work.append(editorWrap,divider,preview);
+          let timer, savedTimer;const value=()=>cmEditor?cmEditor.getValue():editorWrap.querySelector('textarea')?.value??initialDraft;
+          const saveLabels={saving:'儲存中',dirty:'已修改',failed:'儲存失敗',manual:'已手動儲存',saved:'已儲存'};
+          const saveState=()=>session.saving?'saving':session.dirty?(session.saveFailed?'failed':'dirty'):session.manualSaved?'manual':'saved';
+          const paintStatus=()=>{const v=value();status.textContent=getLangLabel(editLang)+' ｜ '+v.split('\n').length+' 行 ｜ '+v.length.toLocaleString()+' 字元 ｜ '+saveLabels[saveState()];};
+          const update=()=>{const v=value();paintStatus();if(work.dataset.mode!=='edit'){renderAndHighlight(preview,v,editLang,editFavId);requestAnimationFrame(()=>editInnerEl._workScroll826?.forEach(n=>{if(!n.scrollbar.isConnected)n.container.append(n.scrollbar);n.updateScrollbar();}));}};
+          session.value=value;const changed=()=>{clearTimeout(savedTimer);session.manualSaved=false;session.saveFailed=false;session.dirty=value()!==editContent;session.paint?.();persistReaderState();clearTimeout(timer);timer=setTimeout(()=>{update();(isRight?findR:findL)?.refresh();},180);};
+          function syncEditorDisplayModes(){const source=work.dataset.mode!=='preview', shown=work.dataset.mode!=='edit'; const change=mode=>{work.dataset.mode=mode;syncEditorDisplayModes();persistReaderState();update();requestAnimationFrame(()=>cmEditor?.refresh());}; syncDisplayModeButtons(modes,createDisplayModeButton('原始碼',true,()=>{},true),createDisplayModeButton('預覽',shown,()=>change(shown?'edit':'split'),!source));}
+          syncEditorDisplayModes();if(!isSplit&&readingMode82==='preview'&&!restorePane){work.dataset.mode='preview';work.getBoundingClientRect();requestAnimationFrame(()=>{if(work.isConnected){work.dataset.mode='split';syncEditorDisplayModes();update();}});}mountWorkScroll(editInnerEl,preview);work.addEventListener('transitionend',()=>{cmEditor?.refresh();editInnerEl._workScroll826?.forEach(n=>n.updateScrollbar());});
           editorWrap.addEventListener('input',changed);update();
 
           loadCodeMirror(editLang).catch(function() { return window.CodeMirror; }).then(function(CodeMirror) {
             if (edits17[side]!==session || !editorWrap.isConnected) return;
             if (!CodeMirror) {
               editorWrap.innerHTML = '<textarea style="width:100%;height:100%;background:#282c34;color:#abb2bf;border:none;padding:16px;font-family:monospace;font-size:14px;resize:none">' + AppUtils.escHtml(initialDraft) + '</textarea>';
-              const ta=editorWrap.querySelector('textarea');if(typeof NiceScroll==='function')editInnerEl._workScroll826.push(new NiceScroll(ta,{smoothScroll:false}));shadow829(editInnerEl,ta,'left');return;
+              const ta=editorWrap.querySelector('textarea');if(typeof NiceScroll==='function')editInnerEl._workScroll826.push(new NiceScroll(ta,{smoothScroll:false}));mountScrollShadow(editInnerEl,ta,'left');if(restorePane)requestAnimationFrame(()=>{ta.scrollTo(restorePane.sourceX||0,restorePane.sourceScroll||0);preview.scrollTo(restorePane.previewX||0,restorePane.previewScroll||0);});return;
             }
             cmEditor = session.cm = CodeMirror(editorWrap, {
               value: initialDraft,
@@ -2183,22 +2282,24 @@ registerPlugin('bookmark', {
               theme: isDarkMode() ? 'material-darker' : 'eclipse',
               lineNumbers: true, tabSize: 2, indentWithTabs: false, lineWrapping: true, scrollbarStyle: 'native'
             });
-            cmEditor.focus(); if(restored828?.editing)cmEditor.scrollTo(null,restored828.sourceScroll||0); restored828=null;
+            if(restorePane?.history){cmEditor.setHistory(restorePane.history);if(restorePane.selections)cmEditor.setSelections(restorePane.selections);}
+            if(restoreFocus)cmEditor.focus();
             if(Number.isInteger(targetLine)){const line=Math.max(0,Math.min(cmEditor.lineCount()-1,targetLine));cmEditor.setCursor(line,0);cmEditor.scrollIntoView({line,ch:0},80);}
-            const sc=cmEditor.getScrollerElement(); if(typeof NiceScroll==='function'){editInnerEl._workScroll826.push(new NiceScroll(sc,{smoothScroll:false}));} const sync=shadow829(editInnerEl,sc,'left');cmEditor.on('update',()=>{sync?.();editInnerEl._workScroll826?.forEach(n=>n.updateScrollbar());});cmEditor.on('change',changed);
+            const sc=cmEditor.getScrollerElement(); if(typeof NiceScroll==='function'){editInnerEl._workScroll826.push(new NiceScroll(sc,{smoothScroll:false}));} const sync=mountScrollShadow(editInnerEl,sc,'left');cmEditor.on('update',()=>{sync?.();editInnerEl._workScroll826?.forEach(n=>n.updateScrollbar());});cmEditor.on('change',changed);
             update(); (isRight?findR:findL)?.refresh();
+            if(restorePane)requestAnimationFrame(()=>{if(edits17[side]!==session)return;cmEditor.refresh();cmEditor.scrollTo(restorePane.sourceX||0,restorePane.sourceScroll||0);preview.scrollTo(restorePane.previewX||0,restorePane.previewScroll||0);});
           });
 
-          session.cleanup=()=>{clearTimeout(timer);};
-          session.save=async()=>{if(!session.dirty||session.saving)return;session.saving=true;const val=value();const fav=bmData.favorites.find(f=>f.id===editFavId);if(!fav){session.saving=false;return;}fav.content=val;fav.updatedAt=Date.now();if(fav.autoSnapshot){try{Object.assign(fav,await noteSnapshotPair(val,editLang,fav.title));}catch(e){console.warn(e);showToast('快照更新失敗');}}if(currentReaderFavId===editFavId)currentReaderContent=val;if(readerRightFavId===editFavId)readerRightContent=val;saveBmData();exitEditMode(side);if(currentReaderFavId===readerRightFavId){const el=isRight?innerEl:reader.querySelector('#bmReaderRightInner');renderReading82(el,val,editLang);}showToast('已儲存');};
+          session.cleanup=()=>{clearTimeout(timer);clearTimeout(savedTimer);if(!isRight)reader.querySelector('.bm-reader-header .bm-dirty17')?.remove();reader.querySelector(isRight?'#bmReaderRightPaneHd':'#bmReaderLeftPaneHd')?.querySelector('.bm-dirty17')?.remove();};
+          session.save=async()=>{if(!session.dirty||session.saving)return;clearTimeout(savedTimer);session.manualSaved=false;session.saveFailed=false;session.saving=true;session.paint?.();const val=value();const fav=bmData.favorites.find(f=>f.id===editFavId);if(!fav){session.saveFailed=true;session.saving=false;session.paint?.();return;}fav.content=val;fav.updatedAt=Date.now();if(fav.autoSnapshot){try{Object.assign(fav,await noteSnapshotPair(val,editLang,fav.title));}catch(e){console.warn(e);showToast('快照更新失敗');}}if(currentReaderFavId===editFavId)currentReaderContent=val;if(readerRightFavId===editFavId)readerRightContent=val;try{saveBmData();editContent=val;session.dirty=value()!==editContent;if(edits17[side]===session){update();persistReaderState();}if(currentReaderFavId===readerRightFavId&&!edits17[isRight?'left':'right']){const el=isRight?innerEl:reader.querySelector('#bmReaderRightInner');if(el)renderReadingPane(el,val,editLang);}if(edits17[side]===session&&!session.dirty){session.manualSaved=true;savedTimer=setTimeout(()=>{session.manualSaved=false;if(edits17[side]===session&&reader.isConnected)session.paint?.();},3000);}}catch(e){session.saveFailed=true;console.warn(e);}finally{session.saving=false;if(edits17[side]===session)session.paint?.();}};
           session.cancel=()=>confirmLeave(session.dirty,()=>exitEditMode(side));
           session.bind();
         }
         function exitEditMode(side) {
           const session=edits17[side];if(!session)return;session.cleanup?.();delete edits17[side];isEditing=anyEdit17();
           const right=side==='right';const el=right?reader.querySelector('#bmReaderRightInner'):innerEl;
-          if(!right){readingMode82=beforeEdit828;draft828=null;restored828=null;clearEdited(getLeftTitleEl());}
-          el.classList.remove('bm-editing');renderReading82(el,right?readerRightContent:currentReaderContent,right?readerRightEffectiveLang:readerLeftEffectiveLang);refreshPaneHeaders();persist828();
+          if(!right){readingMode82=beforeEdit828;reader.querySelector('.bm-reader-header .bm-dirty17')?.remove();}
+          el.classList.remove('bm-editing');renderReadingPane(el,right?readerRightContent:currentReaderContent,right?readerRightEffectiveLang:readerLeftEffectiveLang);refreshPaneHeaders();persistReaderState();
         }
 
         // ── Close reader ─────────────────────────────────────────────────
@@ -2208,7 +2309,7 @@ registerPlugin('bookmark', {
             Object.values(edits17).forEach(e=>e.cleanup?.());
             readerEdited = false;
             listScroll829?.destroy();
-            clearInterval(stateTimer828);window.removeEventListener('pagehide',persist828);try{sessionStorage.removeItem('bm-reader828');}catch(_){}
+            clearInterval(readerStateTimer);window.removeEventListener('pagehide',persistReaderState);try{sessionStorage.removeItem('bm-reader828');}catch(_){}
             document.removeEventListener('keydown', keyHandler);
             window.removeEventListener('resize', onWindowResize);
             reader.querySelectorAll("#bmReaderInner,#bmReaderRightInner").forEach(clearWorkScroll);
@@ -2223,7 +2324,10 @@ registerPlugin('bookmark', {
 
         function doSwapPanes() {
           if (!readerRightFavId) return;
-          if(isEditing){showToast("請先儲存或取消編輯，再交換文章");return;}
+          if(Object.values(edits17).some(e=>e.saving || !e.cm || typeof e.cm.getHistory!=='function' || typeof e.cm.setHistory!=='function')){showToast('請等待儲存或編輯器載入完成');return;}
+          const captureEdit=side=>{const e=edits17[side];if(!e)return null;const el=reader.querySelector(side==='left'?'#bmReaderInner':'#bmReaderRightInner');const sc=e.cm.getScrollInfo(), pv=el.querySelector('.bm-preview82');return {draft:e.value(),mode:el.querySelector('.bm-work82')?.dataset.mode,history:e.cm.getHistory(),selections:e.cm.listSelections(),sourceX:sc.left,sourceScroll:sc.top,previewX:pv?.scrollLeft||0,previewScroll:pv?.scrollTop||0};};
+          const leftEdit=captureEdit('left'),rightEdit=captureEdit('right'),active=activePaneId;
+          if(leftEdit)exitEditMode('left');if(rightEdit)exitEditMode('right');
           const ri12=reader.querySelector("#bmReaderRightInner"); const capture12=el=>({mode:el.dataset.compareMode82||el.querySelector(".bm-work82")?.dataset.mode,ratio:el.dataset.ratio12,scroll:[...el.querySelectorAll(".bm-reader-editor,.bm-preview82")].map(n=>[n.scrollLeft,n.scrollTop])});const l12=capture12(innerEl),r12=capture12(ri12); for(const [el,st] of [[innerEl,r12],[ri12,l12]]){el.dataset.compareMode82=st.mode||"preview";el.dataset.ratio12=st.ratio||50;}
           var tmpId = currentReaderFavId, tmpContent = currentReaderContent,
               tmpTitle = currentReaderTitle, tmpNotionId = currentReaderNotionId,
@@ -2241,11 +2345,15 @@ registerPlugin('bookmark', {
           readerRightEffectiveLang = tmpEffLang;
           findL.close(); findR.close();
           innerEl.innerHTML = '';
-          renderReading82(innerEl, currentReaderContent, readerLeftEffectiveLang);
+          renderReadingPane(innerEl, currentReaderContent, readerLeftEffectiveLang);
           var rightInner = document.getElementById('bmReaderRightInner');
-          if (rightInner) { rightInner.innerHTML = ''; renderReading82(rightInner, readerRightContent, readerRightEffectiveLang); }
+          if (rightInner) { rightInner.innerHTML = ''; renderReadingPane(rightInner, readerRightContent, readerRightEffectiveLang); }
           refreshHeader();
           refreshListHighlight();
+          readingMode82=innerEl.dataset.compareMode82||'preview';ratio82=Number(innerEl.dataset.ratio12)||50;
+          if(rightEdit)enterEditMode('left',undefined,rightEdit,active==='right');
+          if(leftEdit)enterEditMode('right',undefined,leftEdit,active==='left');
+          activePaneId=active==='left'?'right':'left';refreshHeader();persistReaderState();
           requestAnimationFrame(()=>{for(const [el,st] of [[innerEl,r12],[ri12,l12]])el.querySelectorAll(".bm-reader-editor,.bm-preview82").forEach((n,i)=>{if(st.scroll[i])n.scrollTo(...st.scroll[i]);});});
         }
 
@@ -2297,18 +2405,18 @@ registerPlugin('bookmark', {
               counter.textContent=ts.length?'0/0':'';if(hits.length)select(0,move);g.querySelectorAll('.bm-find-nav').forEach(b=>b.disabled=!hits.length);paint();}
             function nav(d){if(!hits.length)return;select((idx+d+hits.length)%hits.length);const h=hits[idx];if(h.ta){h.ta.focus();h.ta.setSelectionRange(h.start,h.end);}}
             const buttons=g.querySelectorAll('.bm-find-nav');buttons[0].onclick=()=>nav(-1);buttons[1].onclick=()=>nav(1);
-            g.querySelector('.bm-find-results-toggle').onclick=()=>{active=kind;const inner=getInner();if(!inner)return;work.append(results);results.dataset.kind=kind;syncPanel();results.hidden=!results.hidden;if(!results.hidden&&typeof NiceScroll==='function'){scroll?.destroy();scroll=new NiceScroll(rows);}paint();refreshSize12();};
-            results.querySelector('header button').onclick=()=>{results.hidden=true;syncPanel();refreshSize12();};
+            g.querySelector('.bm-find-results-toggle').onclick=()=>{active=kind;const inner=getInner();if(!inner)return;work.append(results);results.dataset.kind=kind;syncPanel();results.hidden=!results.hidden;if(!results.hidden&&typeof NiceScroll==='function'){scroll?.destroy();scroll=new NiceScroll(rows);}paint();refreshReaderLayout();};
+            results.querySelector('header button').onclick=()=>{results.hidden=true;syncPanel();refreshReaderLayout();};
             const grip=results.firstElementChild;let drag=null;
             grip.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();drag={id:e.pointerId,y:e.clientY,height:results.getBoundingClientRect().height};grip.setPointerCapture(e.pointerId);grip.classList.add('dragging');};
             grip.onpointermove=e=>{if(!drag||drag.id!==e.pointerId||!grip.hasPointerCapture(e.pointerId))return;const delta=drag.y-e.clientY;if(!delta)return;const inner=getInner();if(!inner)return;const max=Math.max(90,work.clientHeight-80);results.style.height=Math.max(90,Math.min(max,drag.height+delta))+'px';syncPanel();scroll?.updateScrollbar();};
-            for(const event of ['pointerup','pointercancel','lostpointercapture'])grip.addEventListener(event,()=>{drag=null;grip.classList.remove('dragging');refreshSize12();});
+            for(const event of ['pointerup','pointercancel','lostpointercapture'])grip.addEventListener(event,()=>{drag=null;grip.classList.remove('dragging');refreshReaderLayout();});
             return {kind,g,search,nav,clear,close(){clear();scroll?.destroy();scroll=null;results.hidden=true;syncPanel();results.remove();}};
           });
           const closeBtn=document.createElement('button');closeBtn.className='bm-find-close';closeBtn.dataset.tooltip='關閉 (Esc)';closeBtn.textContent='✕';controls.append(closeBtn);
           function run(move=false){if(!opened)return;const inner=getInner();const next=inner?.querySelector('.bm-work82');if(!next)return;observer?.disconnect();work=next;load();if(bar.parentNode!==inner)inner.insertBefore(bar,work);const mode=work.dataset.mode;const previousActive=active;groups.forEach(g=>g.search(inp.value,g.kind==='source'?mode!=='preview':mode!=='edit',move));active=previousActive;if(groups.find(g=>g.kind===active)?.g.hidden)active=mode==='preview'?'preview':'source';observer?.observe(inner,{childList:true});observer?.observe(work,{attributes:true,attributeFilter:['data-mode']});const preview=work.querySelector('.bm-preview82');if(preview)observer?.observe(preview,{childList:true,subtree:true,characterData:true});}
-          function open(){const focused=document.activeElement;const el=getInner();if(el?.contains(focused)){if(focused.closest('.bm-preview82'))active='preview';else if(focused.closest('.bm-reader-editor'))active='source';}if(!opened){opened=true;syncFindButton144(pane,true);observer=new MutationObserver(records=>{if(records.some(r=>r.type==='attributes'||r.type==='characterData'||r.target===getInner()||!r.target.closest?.('[class*=nice-scroll]')&& !Array.from(r.addedNodes).concat(Array.from(r.removedNodes)).every(n=>n.nodeType===1&&String(n.className).includes('nice-scroll'))))run(false);});run(true);refreshSize12();}inp.select();inp.focus();}
-          function close(){opened=false;syncFindButton144(pane,false);observer?.disconnect();groups.forEach(g=>g.close());bar.remove();refreshSize12();}
+          function open(){const focused=document.activeElement;const el=getInner();if(el?.contains(focused)){if(focused.closest('.bm-preview82'))active='preview';else if(focused.closest('.bm-reader-editor'))active='source';}if(!opened){opened=true;syncFindButton(pane,true);observer=new MutationObserver(records=>{if(records.some(r=>r.type==='attributes'||r.type==='characterData'||r.target===getInner()||!r.target.closest?.('[class*=nice-scroll]')&& !Array.from(r.addedNodes).concat(Array.from(r.removedNodes)).every(n=>n.nodeType===1&&String(n.className).includes('nice-scroll'))))run(false);});run(true);refreshReaderLayout();}inp.select();inp.focus();}
+          function close(){opened=false;syncFindButton(pane,false);observer?.disconnect();groups.forEach(g=>g.close());bar.remove();refreshReaderLayout();}
           inp.oninput=()=>change();inp.onkeydown=e=>{if(e.isComposing||e.keyCode===229)return;if(e.key==='Backspace'&&!inp.value&&words.length){e.preventDefault();e.stopPropagation();words.pop();change();return;}if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(inp.value.trim())commit();else groups.find(g=>g.kind===active)?.nav(e.shiftKey?-1:1);}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}};closeBtn.onclick=close;
           return {open,close,clearHighlights:()=>groups.forEach(g=>g.clear()),reposition:()=>{},refresh:()=>run(false),isOpen:()=>opened};
         }
@@ -2316,7 +2424,7 @@ registerPlugin('bookmark', {
         var findL = makeFindInstance('left');
         var findR = makeFindInstance('right');
 
-        function syncFindButton144(side,opened){
+        function syncFindButton(side,opened){
           const button=reader.querySelector(side==='right'?'#bmPaneRFind':'#bmPaneLFind');
           if(!button)return;
           button.setAttribute('aria-pressed',String(opened));
@@ -2336,7 +2444,7 @@ registerPlugin('bookmark', {
           if (backBtn) backBtn.onclick=doClose;
           const dialogClose=reader.querySelector("#bmReaderDialogClose");if(dialogClose)dialogClose.onclick=doClose;
           var listBtn = document.getElementById('bmReaderListBtn');
-          if (listBtn) {syncListButton13(listBtn);listBtn.onclick=toggleList;}
+          if (listBtn) {syncReaderListButton(listBtn);listBtn.onclick=toggleList;}
           // List sidebar close btn
           var listCloseBtn = document.getElementById('bmReaderListClose');
           if (listCloseBtn) listCloseBtn.onclick=function() { if (readerListOpen) toggleList(); };
@@ -2363,22 +2471,22 @@ registerPlugin('bookmark', {
         if(options?.edit) enterEditMode("left",options.line);
 
         // Pointer-based split and list resizing.
-        function drag12(node,move){node.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();node.setPointerCapture(e.pointerId);node.classList.add('dragging');});node.addEventListener('pointermove',e=>{if(node.hasPointerCapture(e.pointerId))move(e);});for(const event of ['pointerup','pointercancel','lostpointercapture'])node.addEventListener(event,()=>{node.classList.remove('dragging');refreshSize12();});}
+        function bindDividerDrag(node,move){node.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();node.setPointerCapture(e.pointerId);node.classList.add('dragging');});node.addEventListener('pointermove',e=>{if(node.hasPointerCapture(e.pointerId))move(e);});for(const event of ['pointerup','pointercancel','lostpointercapture'])node.addEventListener(event,()=>{node.classList.remove('dragging');refreshReaderLayout();});}
         const resizer12=reader.querySelector('#bmReaderResizer');
-        drag12(resizer12,e=>{const r=resizer12.parentElement.getBoundingClientRect();const v=direction12==='vertical'?(e.clientY-r.top)/r.height:(e.clientX-r.left)/r.width;ratios12[direction12]=Math.max(.2,Math.min(.8,v));save12('bmCompareRatios12',ratios12);reader.style.setProperty('--compare-ratio12',ratios12[direction12]*100+'%');refreshSize12();});
+        bindDividerDrag(resizer12,e=>{const r=resizer12.parentElement.getBoundingClientRect();const v=direction12==='vertical'?(e.clientY-r.top)/r.height:(e.clientX-r.left)/r.width;ratios12[direction12]=Math.max(.2,Math.min(.8,v));save12('bmCompareRatios12',ratios12);reader.style.setProperty('--compare-ratio12',ratios12[direction12]*100+'%');refreshReaderLayout();});
         const list12=reader.querySelector('#bmReaderList');const grip12=document.createElement('div');grip12.className='bm-list-grip12';grip12.setAttribute('role','separator');grip12.setAttribute('aria-orientation','vertical');list12.after(grip12);
-        function listWidth12(w){w=Math.max(180,Math.min(450,reader.clientWidth*.45,w));reader.style.setProperty('--list-width12',w+'px');save12('bmListWidth12',w);refreshSize12();}
+        function setReaderListWidth(w){w=Math.max(180,Math.min(450,reader.clientWidth*.45,w));reader.style.setProperty('--list-width12',w+'px');save12('bmListWidth12',w);refreshReaderLayout();}
         // Measure the actual occupied width, including the grip and transition frames.
         const main16=reader.querySelector('.bm-reader-main');
         const body16=reader.querySelector('.bm-reader-body');
-        function syncMenuWidth16(){
+        function syncReaderMenuWidth(){
           const width=Math.max(0,main16.getBoundingClientRect().left-body16.getBoundingClientRect().left);
           reader.style.setProperty('--bm-menu-width',width+'px');centerCompare14();
         }
-        const menuObserver16=new ResizeObserver(syncMenuWidth16);
+        const menuObserver16=new ResizeObserver(syncReaderMenuWidth);
         [list12,grip12,main16,body16].forEach(el=>menuObserver16.observe(el));
-        syncMenuWidth16();
-        listWidth12(pref12('bmListWidth12',250));drag12(grip12,e=>listWidth12(e.clientX-list12.getBoundingClientRect().left));grip12.ondblclick=()=>listWidth12(250);
+        syncReaderMenuWidth();
+        setReaderListWidth(pref12('bmListWidth12',250));bindDividerDrag(grip12,e=>setReaderListWidth(e.clientX-list12.getBoundingClientRect().left));grip12.ondblclick=()=>setReaderListWidth(250);
         // ── Search in list ───────────────────────────────────────────────
         {
           const input=document.getElementById('bmReaderSearch'), host=input.parentElement;
@@ -2397,6 +2505,14 @@ registerPlugin('bookmark', {
         function keyHandler(e) {
           if (window.viewMode !== 'bookmark' || !reader.getClientRects().length) return;
           if (cmdBg.style.display !== 'none') return;
+          // Ctrl+S: save only the focused editing pane, using its existing save action.
+          if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's' && !e.isComposing && e.keyCode !== 229) {
+            const session = edits17[readerRightFavId ? activePaneId : 'left'];
+            if (!session) return;
+            e.preventDefault();
+            if (!e.repeat) session.save();
+            return;
+          }
           // Ctrl+F: open find bar
           if ((e.ctrlKey || e.metaKey) && e.key === 'f') { e.preventDefault(); openFindBar(); return; }
           var tag = document.activeElement && document.activeElement.tagName;
@@ -2447,7 +2563,7 @@ registerPlugin('bookmark', {
           positionSwapBtn();
           if (findL.isOpen()) findL.reposition();
           if (findR.isOpen()) findR.reposition();
-          refreshSize12();
+          refreshReaderLayout();
         }
         window.addEventListener('resize', onWindowResize);
 
@@ -2481,12 +2597,32 @@ registerPlugin('bookmark', {
           }
         });
 
-        if(restored828){
-          if(restored828.list)toggleList();
-          if(restored828.editing){enterEditMode('left');beforeEdit828=restored828.before||readingMode82;}
-          requestAnimationFrame(()=>{const w=innerEl.querySelector('.bm-work82');if(w){w.querySelector('.bm-reader-editor').scrollTop=restored828.sourceScroll||0;w.querySelector('.bm-preview82').scrollTop=restored828.previewScroll||0;}});
+        if(restoredReaderState){
+          const st=restoredReaderState;
+          const left=st.left||{editing:st.editing,draft:st.draft,mode:st.editMode||st.mode,readMode:st.mode,ratio:st.ratio,sourceScroll:st.sourceScroll,previewScroll:st.previewScroll};
+          const right=st.right;
+          const rightFav=right&&bmData.favorites.find(f=>f.id===right.id);
+          if(['horizontal','vertical'].includes(st.direction))direction12=st.direction;
+          if(st.ratios)Object.assign(ratios12,st.ratios);
+          const active=rightFav&&st.active==='right'?'right':'left';
+          const ri=reader.querySelector('#bmReaderRightInner');
+          const prepare=(el,p)=>{if(p?.readMode)el.dataset.compareMode82=p.readMode;if(p?.ratio)el.dataset.ratio12=p.ratio;};
+          prepare(innerEl,left);prepare(ri,right);
+          if(rightFav)openRightPane(rightFav,true);
+          if(st.list)toggleList();
+          const restore=(side,el,p)=>{
+            if(!p)return;
+            if(p.editing){enterEditMode(side,undefined,p,active===side);return;}
+            const w=el.querySelector('.bm-work82');if(!w)return;
+            requestAnimationFrame(()=>{w.querySelector('.bm-reader-editor')?.scrollTo(p.sourceX||0,p.sourceScroll||0);w.querySelector('.bm-preview82')?.scrollTo(p.previewX||0,p.previewScroll||0);});
+          };
+          restore('left',innerEl,left);
+          if(rightFav)restore('right',ri,right);
+          beforeEdit828=st.before||readingMode82;
+          activePaneId=active;refreshHeader();positionSwapBtn();refreshListHighlight();refreshReaderLayout();
+          restoredReaderState=null;isRestoringReaderState=false;
         }
-        persist828();const stateTimer828=setInterval(()=>{if(reader.isConnected)persist828();else clearInterval(stateTimer828);},250);window.addEventListener('pagehide',persist828);
+        persistReaderState();const readerStateTimer=setInterval(()=>{if(reader.isConnected)persistReaderState();else clearInterval(readerStateTimer);},250);window.addEventListener('pagehide',persistReaderState);
       });
       });
     }

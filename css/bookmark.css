@@ -1289,7 +1289,7 @@ html.site-tooltip-ready .bm-compare-tools12 button[data-tooltip]::before,html.si
 .bm-reader-bg .bm-reader-pane-nav button:not(:disabled){color:var(--text)}
 .bm-reader-bg .bm-reader-pane-nav button:not(:disabled):hover,.bm-reader-bg .bm-reader-pane-hd-btn:not(:disabled):hover{background:var(--accent);color:#fff!important}
 .bm-reader-bg .bm-reader-pane-nav button:not(:disabled):hover [data-svgicon],.bm-reader-bg .bm-reader-pane-hd-btn:not(:disabled):hover [data-svgicon]{color:#fff!important;background-color:currentColor}
-.bm-reader-bg .bm-save17:not(:disabled){background:var(--accent);color:#fff}
+.bm-reader-bg .bm-save17:not(:disabled):not(:hover){background:transparent;color:var(--text-dim)}
 .bm-reader-bg .bm-save17:disabled{background:transparent;color:var(--muted);opacity:.35;cursor:default}
 .bm-dirty17{flex:none;background:#ad94f4;color:#fff;border-radius:4px;padding:2px 6px;font-size:11px;white-space:nowrap}
 /* Fix 8.2.19: image viewer */
@@ -1538,3 +1538,29 @@ html.site-tooltip-ready .bm-find-inline [data-tooltip]::before,html.site-tooltip
 .bm-reader-bg .bm-pane-find144::after{content:'';position:absolute;right:-7px;top:6px;bottom:6px;width:1px;background:var(--border);pointer-events:none}
 .bm-reader-bg .bm-reader-pane-hd .bm-pane-find144[aria-pressed=true]{background:var(--accent)!important;color:#fff!important}
 .bm-reader-bg .bm-pane-find144[aria-pressed=true] [data-svgicon]{color:#fff!important;background-color:currentColor}
+
+/* Editor save feedback, scoped to the existing status badge. */
+ .bm-dirty17{display:inline-flex;align-items:center;gap:4px;text-align:left;transition:background-color .18s,color .18s;}
+.bm-dirty17[data-state="dirty"]{background:#594526;color:#ffd18a}
+.bm-dirty17[data-state="saving"]{background:#404040;color:#eee}
+.bm-dirty17[data-state="manual"]{background:#29452d;color:#a5e584}
+.bm-dirty17[data-state="failed"]{background:#633333;color:#ffc0c0}
+html[data-theme="light"] .bm-dirty17[data-state="dirty"]{background:#fff0d5;color:#986000}
+html[data-theme="light"] .bm-dirty17[data-state="saving"]{background:#e7ebef;color:#555}
+html[data-theme="light"] .bm-dirty17[data-state="manual"]{background:#e3f3dc;color:#357c16}
+html[data-theme="light"] .bm-dirty17[data-state="failed"]{background:#fce4e4;color:#a52b2b}
+.bm-dirty17 svg{width:14px;height:14px;flex:none;overflow:hidden}
+.bm-save-arrow152{animation:bm-save-down152 .85s ease-in infinite}
+.bm-save-check152{stroke-dasharray:24;animation:bm-save-check152 .28s ease-out both}
+.bm-dirty17.bm-save-fade152{animation:bm-save-fade152 .2s ease-out forwards}
+@keyframes bm-save-down152{0%{transform:translateY(-5px);opacity:0}25%{opacity:1}75%{opacity:1}100%{transform:translateY(4px);opacity:0}}
+@keyframes bm-save-check152{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+@keyframes bm-save-fade152{to{opacity:0;visibility:hidden;display:none}}
+@media(prefers-reduced-motion:reduce){.bm-save-arrow152,.bm-save-check152{animation:none}.bm-dirty17.bm-save-fade152{animation:none;display:none}}
+
+/* 8.2.153: reserve the same action footprint in reading and editing. */
+.bm-reader-bg .bm-reader-pane-hd-actions{flex-shrink:0;box-sizing:border-box}
+.bm-reader-bg .bm-reader-pane-hd-actions > .bm-reader-pane-hd-btn{flex:0 0 34px}
+.bm-reader-bg .bm-reader-pane-hd-actions > .bm-mode-slide822{flex:0 0 70px;width:70px;min-width:70px}
+.bm-reader-bg .bm-reader-pane-hd-actions:has(button[id$="Copy"]){padding-right:33px}
+.bm-reader-bg .bm-reader-pane-hd-actions > .bm-compare-empty153{visibility:hidden;pointer-events:none}
