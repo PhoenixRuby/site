@@ -1241,6 +1241,9 @@ registerPlugin('bookmark', {
       if (!window.hljs || !window.hljs.lineNumbersBlock) return;
       var blocks = container.querySelectorAll('pre code');
       blocks.forEach(function(block) {
+        // Empty code blocks are valid (new notes and cleared drafts).
+        // The line-number plugin assumes at least one line exists.
+        if (!block.textContent.trim() || block.querySelector('.hljs-ln')) return;
         hljs.lineNumbersBlock(block);
       });
     }
