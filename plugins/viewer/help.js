@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const source = document.currentScript?.src || new URL('plugins/viewer-help.js', document.baseURI);
+  const source = document.currentScript?.src || new URL('plugins/viewer/help.js', document.baseURI);
 
   registerPlugin('viewer-help', {
     icon: 'help',
@@ -28,7 +28,7 @@
         dialogClass: 'viewer-about',
         contentClass: 'viewer-help-content',
         sectionClass: 'viewer-help-section',
-        dataUrl: new URL('../md/generated/viewer-help-data.js', source),
+        dataUrl: new URL('../../md/generated/viewer-help-data.js', source),
         dataKey: 'viewerHelpMarkdown'
       }));
       content.querySelector('[data-viewer-about]')?.addEventListener('click', this.open);

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const source = document.currentScript?.src || new URL('plugins/about.js', document.baseURI);
+  const source = document.currentScript?.src || new URL('plugins/_base/about.js', document.baseURI);
 
   function splitAboutMarkdown(text) {
     const parts = text.replace(/\r\n?/g, '\n').split(/^##[ \t]+([^\n]+)$/m);
@@ -70,7 +70,7 @@
         title: '關於此工具',
         subtitle: '查看工具介紹、使用指引與版本更新。',
         searchLabel: '搜尋關於內容',
-        dataUrl: new URL('../md/generated/about-data.js', source),
+        dataUrl: new URL('../../md/generated/about-data.js', source),
         dataKey: 'aboutMarkdown',
         headingClass: 'global-about-section-title',
         niceScroll: true,

@@ -403,7 +403,7 @@ const coreScriptPromises = new Map();
 function loadCoreScript(name) {
   if (coreScriptPromises.has(name)) return coreScriptPromises.get(name);
 
-  const src = `js/${name}.js`;
+  const src = name === 'card-flipbook' ? pluginAssetPath('plugins', name, 'js') : `js/${name}.js`;
   const promise = new Promise((resolve, reject) => {
     const existing = document.querySelector(`script[src="${src}"]`);
     const script = existing || document.createElement('script');
@@ -460,9 +460,21 @@ async function initPlugins() {
   }
 }
 
+// Keep existing plugin names and registration; resolve migrated asset paths centrally.
+function pluginAssetPath(folder, name, extension) {
+  if (folder === 'css' && ['chat', 'crypto'].includes(name)) return `css/modules/card/${name}.css`;
+  const base = ['about', 'developer', 'google-drive', 'setting'];
+  if (base.includes(name)) return `${folder}/_base/${name}.${extension}`;
+  const migrated = ['card', 'bookmark', 'img', 'qr', 'network', 'viewer'];
+  const id = migrated.find(id => name === id || name.startsWith(id + '-'));
+  return id
+    ? `${folder}/${id}/${name === id ? 'index' : name.slice(id.length + 1)}.${extension}`
+    : `${folder}/${name}.${extension}`;
+}
+
 function loadPluginScript(name) {
   return new Promise(resolve => {
-    const src = 'plugins/' + name + '.js';
+    const src = pluginAssetPath('plugins', name, 'js');
     
     // 修正點 1：改用 src 檢查 DOM，防止異步同時呼叫時重複插入標籤
     if (document.querySelector(`script[src="${src}"]`)) { 
@@ -487,7 +499,7 @@ function loadPluginScript(name) {
 
 function loadPluginCss(name) {
   return new Promise(resolve => {
-    const href = `css/${name}.css`;
+    const href = pluginAssetPath('css', name, 'css');
     
     // 防止重複載入同一個 CSS 檔案
     if (document.querySelector(`link[href="${href}"]`)) {
@@ -1171,6 +1183,9 @@ const modalScriptFailures = new Set();
 function isModalLoadFailed(name) {
   return modalScriptFailures.has(name) && !window.modalModules[name];
 }
+function moduleScriptPath(name) {
+  return 'modules/' + (['chat', 'crypto'].includes(name) ? 'card/' : '') + name + '.js';
+}
 function loadModuleScript(name) {
   if (modalScriptPromises.has(name)) return modalScriptPromises.get(name);
   const promise = new Promise(function(resolve) {
@@ -1180,7 +1195,7 @@ function loadModuleScript(name) {
     }
 
     var s = document.createElement('script');
-    s.src = 'modules/' + name + '.js';
+    s.src = moduleScriptPath(name);
     s.onload = function() {
       if (!window.modalModules[name]) modalScriptFailures.add(name);
       resolve();

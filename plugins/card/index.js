@@ -36,7 +36,7 @@ registerPlugin('card', {
     return 0;
   },
   load() {
-	const subCssList = ['card', 'card-export', 'card-import', 'card-totp', 'flipbook', 'guest-upload'];
+	const subCssList = ['card', 'card-export', 'card-import', 'card-totp', 'card-flipbook', 'guest-upload'];
 	const subPlugins = ['card-export', 'card-import', 'card-sort', 'card-totp', 'card-setting', 'card-help', 'card-share'];
 	
 	// 1. 並行（Parallel）載入所有子插件所需的 CSS 樣式表
@@ -53,7 +53,7 @@ registerPlugin('card', {
     );
 
     // 3. 當所有樣式與腳本皆載入完成後，啟動初始化流程
-    return Promise.all([cssPromise, pluginsPromise, loadCoreScript('flipbook')]).then(() => {
+    return Promise.all([cssPromise, pluginsPromise, loadCoreScript('card-flipbook')]).then(() => {
       
       // 4. 遍歷並自動執行各個子插件的生命週期 load 函式
       subPlugins.forEach(name => {
@@ -1267,10 +1267,10 @@ registerPlugin('card', {
               lock.href = '#';
               lock.className = 'modal-missing';
               lock.textContent = '🔒';
-              lock.title = '缺少模組: modules/' + it.modal + '.js';
+              lock.title = '缺少模組: ' + moduleScriptPath(it.modal);
               lock.addEventListener('click', (e) => {
                 e.preventDefault();
-                showToast('缺少模組: modules/' + it.modal + '.js');
+                showToast('缺少模組: ' + moduleScriptPath(it.modal));
               });
               li.appendChild(lock);
             }

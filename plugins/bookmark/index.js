@@ -1371,7 +1371,41 @@ registerPlugin('bookmark', {
       AppStorage.save(recentNoteKey, recentReaderNotes);
     }
 
+    // Local reader recovery; never included in bookmark export or cloud sync.
+    let readerStateDatabase;
+    let readerStateQueue=Promise.resolve();
+    const readerStateScope=()=>AccountStorage.localScope()||(AccountStorage.isLocked()?'guest':'local');
+    function openReaderStateDatabase(){
+      return readerStateDatabase??=new Promise((resolve,reject)=>{
+        const req=indexedDB.open('site-bookmark-reader',1);
+        req.onupgradeneeded=()=>req.result.createObjectStore('reader-state');
+        req.onerror=()=>reject(req.error);
+        req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>{db.close();readerStateDatabase=undefined;};resolve(db);};
+      }).catch(error=>{readerStateDatabase=undefined;throw error;});
+    }
+    async function accessReaderState(scope,operation,value){
+      const db=await openReaderStateDatabase();
+      return new Promise((resolve,reject)=>{
+        const tx=db.transaction('reader-state',operation==='get'?'readonly':'readwrite');
+        const store=tx.objectStore('reader-state');
+        const req=operation==='get'?store.get(scope):operation==='delete'?store.delete(scope):store.put(value,scope);
+        tx.oncomplete=()=>resolve(req.result);
+        tx.onabort=()=>reject(tx.error||req.error||new Error('Reader state transaction aborted'));
+      });
+    }
+    function queueReaderState(scope,state,onError){
+      const task=readerStateQueue.then(async()=>{
+        if(state===null)return accessReaderState(scope,'delete');
+        if(readerStateScope()!==scope)return;
+        // Reuse the existing account-local encryption used for Viewer text.
+        const value=AccountStorage.localScope()?{encrypted:true,value:await AccountStorage.sealViewerText(state,scope)}:{encrypted:false,value:state};
+        if(readerStateScope()===scope)await accessReaderState(scope,'put',value);
+      });
+      readerStateQueue=task.catch(error=>{console.warn('Bookmark reader state',error);onError?.();});
+      return task;
+    }
     function openReader(title, content, notionId, codeLang, favId, notesList, options) {
+      const recoveryScope=readerStateScope();
       currentReaderNotionId = notionId || null;
       currentReaderCodeLang = codeLang || 'auto';
       currentReaderFavId = favId || null;
@@ -1552,8 +1586,9 @@ registerPlugin('bookmark', {
         let readingMode82 = restoredReaderState?.mode || 'preview', editPreview82 = true, ratio82 = restoredReaderState?.ratio || 50;
         let beforeEdit828=readingMode82;
         let isRestoringReaderState=!!restoredReaderState;
+        let lastReaderState;
         function persistReaderState(){
-          if(isRestoringReaderState||!reader.isConnected||!currentReaderFavId)return;
+          if(isRestoringReaderState||!reader.isConnected||!currentReaderFavId||readerStateScope()!==recoveryScope)return;
           const capture=side=>{
             const el=reader.querySelector(side==='left'?'#bmReaderInner':'#bmReaderRightInner');
             const work=el.querySelector('.bm-work82'), session=edits17[side];
@@ -1563,7 +1598,10 @@ registerPlugin('bookmark', {
           };
           const left=capture('left');
           const state={id:currentReaderFavId,ids:readerNotes.map(f=>f.id),theme:currentThemeId,mode:readingMode82,ratio:ratio82,list:readerListOpen,before:beforeEdit828,left,right:readerRightFavId?{...capture('right'),id:readerRightFavId}:null,active:activePaneId,direction:direction12,ratios:{...ratios12}};
-          try{sessionStorage.setItem('bm-reader828',JSON.stringify(state));}catch(_){}
+          const serialized=JSON.stringify(state);
+          if(serialized===lastReaderState)return;
+          lastReaderState=serialized;
+          queueReaderState(recoveryScope,state,()=>{if(lastReaderState===serialized)lastReaderState=undefined;});
         }
         function createDisplayModeButton(label, active, action, locked=false) {
           const b=document.createElement('button'); b.type='button'; b.className='bm-toggle82'; b.setAttribute('aria-pressed',String(active)); b.setAttribute("aria-disabled",String(locked));
@@ -2309,7 +2347,7 @@ registerPlugin('bookmark', {
             Object.values(edits17).forEach(e=>e.cleanup?.());
             readerEdited = false;
             listScroll829?.destroy();
-            clearInterval(readerStateTimer);window.removeEventListener('pagehide',persistReaderState);try{sessionStorage.removeItem('bm-reader828');}catch(_){}
+            clearInterval(readerStateTimer);window.removeEventListener('pagehide',persistReaderState);queueReaderState(recoveryScope,null);
             document.removeEventListener('keydown', keyHandler);
             window.removeEventListener('resize', onWindowResize);
             reader.querySelectorAll("#bmReaderInner,#bmReaderRightInner").forEach(clearWorkScroll);
@@ -3051,8 +3089,23 @@ blockquote { margin-inline-start: 0; padding-inline-start: 1rem; border-inline-s
     window.bmGetCurrentThemeId = function() { return currentThemeId; };
     window.bmSetCurrentThemeId = function(id) { currentThemeId = id; self.saveData(id, 'bookmarkTheme'); };
     window.bmOpenReader = openReader;
-    window.addEventListener('site-data-ready',()=>{
-      try{const st=JSON.parse(sessionStorage.getItem('bm-reader828')||'null');if(!st||window.viewMode!=='bookmark')return;const f=bmData.favorites.find(x=>x.id===st.id);if(!f){sessionStorage.removeItem('bm-reader828');return;}const notes=(st.ids||[]).map(id=>bmData.favorites.find(x=>x.id===id)).filter(Boolean);openReader(f.title,f.content,f.notionId,f.codeLang,f.id,notes.length?notes:undefined,{restore828:st});}catch(e){console.warn('Bookmark restore',e);}
+    window.addEventListener('site-data-ready',async()=>{
+      try{
+        if(window.viewMode!=='bookmark')return;
+        const scope=readerStateScope();
+        const saved=await accessReaderState(scope,'get');
+        const legacy=sessionStorage.getItem('bm-reader828');
+        const st=saved?(saved.encrypted?await AccountStorage.readViewerText(saved.value):saved.value):JSON.parse(legacy||'null');
+        if(readerStateScope()!==scope||window.viewMode!=='bookmark'||document.querySelector('.bm-reader-bg'))return;
+        if(!st)return;
+        const f=bmData.favorites.find(x=>x.id===st.id);
+        if(!f){await queueReaderState(scope,null);sessionStorage.removeItem('bm-reader828');return;}
+        if(!saved&&legacy)await queueReaderState(scope,st);
+        if(legacy)sessionStorage.removeItem('bm-reader828');
+        if(readerStateScope()!==scope||window.viewMode!=='bookmark'||document.querySelector('.bm-reader-bg'))return;
+        const notes=(st.ids||[]).map(id=>bmData.favorites.find(x=>x.id===id)).filter(Boolean);
+        openReader(f.title,f.content,f.notionId,f.codeLang,f.id,notes.length?notes:undefined,{restore828:st});
+      }catch(e){console.warn('Bookmark restore',e);}
     },{once:true});
     window.bmBookmarkType = bookmarkType;
     window.bmGetThemeName = getThemeName;

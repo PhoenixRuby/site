@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const source = document.currentScript?.src || new URL('plugins/bookmark-help.js', document.baseURI);
+  const source = document.currentScript?.src || new URL('plugins/bookmark/help.js', document.baseURI);
   let dialog;
 
   registerPlugin('bookmark-help', {
@@ -16,7 +16,7 @@
         title: '使用說明',
         subtitle: '查看檢視模式、類型圖示及操作方式。',
         searchLabel: '搜尋教學',
-        dataUrl: new URL('../md/generated/bookmark-help-data.js', source),
+        dataUrl: new URL('../../md/generated/bookmark-help-data.js', source),
         dataKey: 'bookmarkHelpMarkdown'
       });
       dialog.open();

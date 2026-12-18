@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const source = document.currentScript?.src || new URL('plugins/card-help.js', document.baseURI);
+  const source = document.currentScript?.src || new URL('plugins/card/help.js', document.baseURI);
   let dialog;
 
   registerPlugin('card-help', {
@@ -17,7 +17,7 @@
         subtitle: '查看卡片新增、編輯、預覽與儲存方式。',
         searchLabel: '搜尋卡片教學',
         placeholder: '搜尋教學，例如「預覽」',
-        dataUrl: new URL('../md/generated/card-help-data.js', source),
+        dataUrl: new URL('../../md/generated/card-help-data.js', source),
         dataKey: 'cardHelpMarkdown'
       });
       dialog.open();
